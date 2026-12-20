@@ -84,6 +84,20 @@ Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fo
 
 Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position et la valeur du benchmark. Les frais, le slippage, le financement des ventes a decouvert, la fiscalite et la liquidite ne sont pas simules.
 
+## Stratégie tendance/ATR
+
+La stratégie `trend` est une stratégie long-only basée sur des règles fixes, sans entrainement de modele :
+
+- features : SMA 50, SMA 200, momentum à 20 jours, force relative à 20 jours par rapport au benchmark, volume moyen à 20 jours et ATR à 14 jours ;
+- signal d'achat au close : close > SMA 200, SMA 50 > SMA 200, momentum 20 > 0, force relative 20 > 0, prix et volume moyen au-dessus des seuils configurés ;
+- exécution de l'achat au prochain open ;
+- sortie au prochain open si le close est sous la SMA 50, ou pendant la séance si le plus bas touche le stop suiveur ;
+- stop initial à `entrée - 2 × ATR`, relevée avec les plus hauts closes ;
+- taille de position limitée par le risque par trade, la allocation maximale par valeur, l'exposition maximale et la liquidité disponible ;
+- frais et slippage appliqués à chaque achat et vente.
+
+Les parts fractionnaires sont autorisées. Le benchmark est un buy-and-hold à poids égal, hors frais. Les paramètres par defaut sont : risque de 0,5 % par trade, maximum 20 % par position, maximum 60 % investi, 0,1 % de frais et 0,1 % de slippage par exécution, prix minimal de 5 et volume moyen minimal de 20 millions dans la devise des données.
+
 ## Limites
 
 Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.

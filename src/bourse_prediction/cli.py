@@ -13,6 +13,11 @@ from bourse_prediction.model import (
     save_model,
     train_best_model,
 )
+from bourse_prediction.strategy import (
+    TrendStrategyConfig,
+    save_trend_backtest,
+    trend_backtest,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -75,6 +80,15 @@ def build_parser() -> argparse.ArgumentParser:
     backtest_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
     backtest_parser.add_argument("--folds", type=int, default=5)
     backtest_parser.add_argument("--models", nargs="+", choices=list(MODEL_NAMES))
+    backtest_parser.add_argument("--strategy", choices=["ml", "trend"], default="ml")
+    backtest_parser.add_argument("--risk", type=float, default=0.005)
+    backtest_parser.add_argument("--max-position", type=float, default=0.20)
+    backtest_parser.add_argument("--max-invested", type=float, default=0.60)
+    backtest_parser.add_argument("--atr-multiple", type=float, default=2.0)
+    backtest_parser.add_argument("--fees", type=float, default=0.001)
+    backtest_parser.add_argument("--slippage", type=float, default=0.001)
+    backtest_parser.add_argument("--min-price", type=float, default=5.0)
+    backtest_parser.add_argument("--min-dollar-volume", type=float, default=20_000_000.0)
     backtest_parser.add_argument(
         "--refresh",
         action=argparse.BooleanOptionalAction,
@@ -149,18 +163,41 @@ def main(argv: list[str] | None = None) -> int:
             data = _load_csv_data(args.data, args.ticker, args.refresh)
         else:
             data = download_market_data(args.tickers, start=args.start, end=args.end)
-        predictions, daily, summary = run_backtest(
-            data,
-            initial_capital=args.capital,
-            mode=args.mode,
-            threshold=args.threshold,
-            n_splits=args.folds,
-            model_names=args.models,
-        )
-        save_backtest(args.output_dir, predictions, daily, summary)
+
+        if args.strategy == "trend":
+            config = TrendStrategyConfig(
+                risk_fraction=args.risk,
+                max_position_fraction=args.max_position,
+                max_invested_fraction=args.max_invested,
+                atr_multiple=args.atr_multiple,
+                fee_rate=args.fees,
+                slippage_rate=args.slippage,
+                min_price=args.min_price,
+                min_avg_dollar_volume=args.min_dollar_volume,
+            )
+            daily, trades, summary = trend_backtest(
+                data,
+                initial_capital=args.capital,
+                config=config,
+            )
+            save_trend_backtest(args.output_dir, daily, trades, summary)
+        else:
+            predictions, daily, summary = run_backtest(
+                data,
+                initial_capital=args.capital,
+                mode=args.mode,
+                threshold=args.threshold,
+                n_splits=args.folds,
+                model_names=args.models,
+            )
+            save_backtest(args.output_dir, predictions, daily, summary)
         print(
             json.dumps(
-                {"output_dir": args.output_dir, "summary": summary},
+                {
+                    "output_dir": args.output_dir,
+                    "strategy": args.strategy,
+                    "summary": summary,
+                },
                 ensure_ascii=False,
                 indent=2,
             )

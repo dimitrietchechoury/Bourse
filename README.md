@@ -139,6 +139,25 @@ Le backtest utilise une validation imbriquée : le modele est sélectionné uniq
 
 Le backtest est virtuel et ne prend pas en compte les frais, le slippage, le financement des positions courtes, la fiscalité ou la liquidité.
 
+## Stratégie tendance/ATR (long-only)
+
+La stratégie règles est disponible avec `--strategy trend` :
+
+```bash
+bourse-prediction backtest \
+  --tickers AAPL MSFT \
+  --start 2015-01-01 \
+  --capital 1000 \
+  --strategy trend \
+  --output-dir artifacts/backtest-trend
+```
+
+Au close, un signal d'achat est créé si le cours est au-dessus de la SMA 200, si la SMA 50 est au-dessus de la SMA 200, si le momentum à 20 jours et la force relative à 20 jours sont positifs, et si le prix et le volume moyen satisfont les seuils de liquidité. L'achat est exécuté au prochain open.
+
+La sortie est déclenchée au prochain open si le close passe sous la SMA 50, ou pendant la séance si le plus bas touche le stop suiveur basé sur 2 ATR. La taille de position limite le risque à `--risk` du portefeuille par trade (0,5 % par defaut), avec un maximum de 20 % par valeur et 60 % investi. Les parts fractionnaires sont autorisées dans la simulation.
+
+Les frais et le slippage sont de 0,1 % par exécution par defaut et sont configurables avec `--fees` et `--slippage`. Le benchmark est un buy-and-hold à poids égal, hors frais. Le backtest produit `daily.csv`, `trades.csv` et `summary.json`.
+
 ## Validation
 
 Le modele produit des metriques sur des predictions hors echantillon : exactitude globale, exactitude équilibrée, perte logarithmique, score de Brier, couverture des signals confiants, exactitude parmi ces signals et `selective_score`. Voir [docs/MODEL.md](docs/MODEL.md) pour la methode et les limites.

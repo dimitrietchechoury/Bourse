@@ -102,3 +102,38 @@ def test_cli_train_refreshes_csv_by_default(market_data, tmp_path, monkeypatch, 
     ) == 0
     assert calls == [(str(data_path), ["AAA", "BBB"], None)]
     capsys.readouterr()
+
+
+def test_cli_trend_backtest_csv(market_data, tmp_path, capsys):
+    data_path = tmp_path / "prices.csv"
+    output_dir = tmp_path / "trend-backtest"
+    market_data.to_csv(data_path, index=False)
+
+    assert main(
+        [
+            "backtest",
+            "--data",
+            str(data_path),
+            "--no-refresh",
+            "--strategy",
+            "trend",
+            "--mode",
+            "long",
+            "--min-price",
+            "0",
+            "--min-dollar-volume",
+            "0",
+            "--fees",
+            "0",
+            "--slippage",
+            "0",
+            "--output-dir",
+            str(output_dir),
+        ]
+    ) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["strategy"] == "trend"
+    assert output["summary"]["strategy"] == "trend_atr"
+    assert (output_dir / "daily.csv").exists()
+    assert (output_dir / "trades.csv").exists()
+    assert (output_dir / "summary.json").exists()
