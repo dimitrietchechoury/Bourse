@@ -3,6 +3,7 @@ import json
 import pandas as pd
 
 from bourse_prediction.cli import main
+from bourse_prediction.data import load_csv
 
 
 def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
@@ -16,6 +17,7 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
             "train",
             "--data",
             str(data_path),
+            "--no-refresh",
             "--folds",
             "3",
             "--output",
@@ -30,6 +32,7 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
             "predict",
             "--data",
             str(data_path),
+            "--no-refresh",
             "--model",
             str(model_path),
             "--output",
@@ -39,3 +42,57 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
     predictions = pd.read_csv(output_path)
     assert len(predictions) == 2
     assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+
+
+def test_cli_backtest_csv(market_data, tmp_path, capsys):
+    data_path = tmp_path / "prices.csv"
+    output_dir = tmp_path / "backtest"
+    market_data.to_csv(data_path, index=False)
+
+    assert main(
+        [
+            "backtest",
+            "--data",
+            str(data_path),
+            "--no-refresh",
+            "--folds",
+            "3",
+            "--capital",
+            "1000",
+            "--mode",
+            "long-short",
+            "--output-dir",
+            str(output_dir),
+        ]
+    ) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["summary"]["initial_capital"] == 1000
+    assert (output_dir / "signals.csv").exists()
+    assert (output_dir / "daily.csv").exists()
+    assert (output_dir / "summary.json").exists()
+
+
+def test_cli_train_refreshes_csv_by_default(market_data, tmp_path, monkeypatch, capsys):
+    data_path = tmp_path / "prices.csv"
+    model_path = tmp_path / "model.joblib"
+    market_data.to_csv(data_path, index=False)
+    calls = []
+
+    def fake_update(path, tickers, default_ticker=None):
+        calls.append((path, tickers, default_ticker))
+        return load_csv(path, default_ticker=default_ticker)
+
+    monkeypatch.setattr("bourse_prediction.cli.update_csv", fake_update)
+    assert main(
+        [
+            "train",
+            "--data",
+            str(data_path),
+            "--folds",
+            "3",
+            "--output",
+            str(model_path),
+        ]
+    ) == 0
+    assert calls == [(str(data_path), ["AAA", "BBB"], None)]
+    capsys.readouterr()

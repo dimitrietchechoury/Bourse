@@ -3,7 +3,8 @@ import json
 import sys
 from pathlib import Path
 
-from bourse_prediction.data import download_market_data, load_csv
+from bourse_prediction.backtest import run_backtest, save_backtest
+from bourse_prediction.data import download_market_data, load_csv, update_csv
 from bourse_prediction.model import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     load_model,
@@ -30,6 +31,12 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.add_argument("--output", default="artifacts/model.joblib")
     train_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
     train_parser.add_argument("--folds", type=int, default=5)
+    train_parser.add_argument(
+        "--refresh",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Actualise le CSV avant l'entrainement",
+    )
 
     predict_parser = subparsers.add_parser("predict", help="Produire les signaux du prochain jour")
     predict_source = predict_parser.add_mutually_exclusive_group()
@@ -40,16 +47,77 @@ def build_parser() -> argparse.ArgumentParser:
     predict_parser.add_argument("--start", help="Date de debut YYYY-MM-DD")
     predict_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
     predict_parser.add_argument("--output", help="Chemin du CSV de prediction")
+    predict_parser.add_argument(
+        "--refresh",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Actualise le CSV avant la prediction",
+    )
+
+    update_parser = subparsers.add_parser("update", help="Actualise un CSV de donnees boursieres")
+    update_parser.add_argument("--data", required=True, help="Chemin du CSV a actualiser")
+    update_parser.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    update_parser.add_argument("--ticker", help="Ticker associe a un CSV sans colonne ticker")
+    update_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
+
+    backtest_parser = subparsers.add_parser("backtest", help="Tester un portefeuille virtuel")
+    backtest_source = backtest_parser.add_mutually_exclusive_group(required=True)
+    backtest_source.add_argument("--data", help="Chemin d'un fichier CSV OHLCV")
+    backtest_source.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    backtest_parser.add_argument("--ticker", help="Ticker associe a un CSV sans colonne ticker")
+    backtest_parser.add_argument("--start", help="Date de debut YYYY-MM-DD")
+    backtest_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
+    backtest_parser.add_argument("--output-dir", default="artifacts/backtest")
+    backtest_parser.add_argument("--capital", type=float, default=1000.0)
+    backtest_parser.add_argument("--mode", choices=["long", "long-short"], default="long-short")
+    backtest_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
+    backtest_parser.add_argument("--folds", type=int, default=5)
+    backtest_parser.add_argument(
+        "--refresh",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Actualise le CSV avant le backtest",
+    )
     return parser
+
+
+def _load_csv_data(path: str, default_ticker: str | None, refresh: bool):
+    data = load_csv(path, default_ticker=default_ticker)
+    if refresh:
+        tickers = data["ticker"].unique().tolist()
+        data = update_csv(path, tickers, default_ticker=default_ticker)
+    return data
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.command == "update":
+        path = Path(args.data)
+        tickers = args.tickers
+        if tickers is None:
+            if not path.exists():
+                parser.error("--tickers est requis si le CSV n'existe pas")
+            tickers = load_csv(path, default_ticker=args.ticker)["ticker"].unique().tolist()
+        updated = update_csv(path, tickers, end=args.end, default_ticker=args.ticker)
+        print(
+            json.dumps(
+                {
+                    "data": str(path),
+                    "rows": int(len(updated)),
+                    "tickers": sorted(updated["ticker"].unique().tolist()),
+                    "last_date": updated["Date"].max().date().isoformat(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
     if args.command == "train":
         if args.data:
-            data = load_csv(args.data, default_ticker=args.ticker)
+            data = _load_csv_data(args.data, args.ticker, args.refresh)
         else:
             data = download_market_data(args.tickers, start=args.start, end=args.end)
         artifact = train_model(data, threshold=args.threshold, n_splits=args.folds)
@@ -63,12 +131,34 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    if args.command == "backtest":
+        if args.data:
+            data = _load_csv_data(args.data, args.ticker, args.refresh)
+        else:
+            data = download_market_data(args.tickers, start=args.start, end=args.end)
+        predictions, daily, summary = run_backtest(
+            data,
+            initial_capital=args.capital,
+            mode=args.mode,
+            threshold=args.threshold,
+            n_splits=args.folds,
+        )
+        save_backtest(args.output_dir, predictions, daily, summary)
+        print(
+            json.dumps(
+                {"output_dir": args.output_dir, "summary": summary},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
     artifact = load_model(args.model)
     if args.data:
         default_ticker = args.ticker
         if default_ticker is None and len(artifact.get("tickers", [])) == 1:
             default_ticker = artifact["tickers"][0]
-        data = load_csv(args.data, default_ticker=default_ticker)
+        data = _load_csv_data(args.data, default_ticker, args.refresh)
     else:
         tickers = args.tickers or artifact.get("tickers") or []
         data = download_market_data(tickers, start=args.start, end=args.end)

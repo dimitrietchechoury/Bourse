@@ -10,7 +10,7 @@ Le modele prédit la direction du rendement du prochain jour de marche pour chaq
 
 ## Features
 
-Toutes les features sont calculees par ticker avec des donnees disponibles a la date `t` :
+Les features sont calculees par ticker avec des donnees disponibles a la date `t` :
 
 - rendements a 1, 5, 10 et 21 seances ;
 - volatilites realisees a 5 et 21 seances ;
@@ -28,9 +28,9 @@ Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs
 
 Le pipeline combine :
 
-1. une standardisation des features numeriques avec `StandardScaler` ;
-2. un encodage one-hot du ticker avec `OneHotEncoder` ;
-3. une `LogisticRegression` avec `class_weight="balanced"`.
+- une standardisation des features numeriques avec `StandardScaler` ;
+- un encodage one-hot du ticker avec `OneHotEncoder` ;
+- une `LogisticRegression` avec `class_weight="balanced"`.
 
 ## Validation chronologique
 
@@ -52,8 +52,23 @@ Avec le seuil par defaut `0,75` :
 - `probability_down >= 0,75` produit `baisse` ;
 - sinon le signal est `neutre`.
 
+## Mise à jour des données
+
+La commande `update` actualise un CSV depuis la derniere date de chaque ticker et supprime les doublons. Les commandes `train`, `predict` et `backtest` actualisent automatiquement un CSV avant utilisation par defaut ; `--no-refresh` desactive ce comportement pour les tests hors ligne. Pour une actualisation stockee chaque jour, planifiez `bourse-prediction update` après la clôture avec `cron` ou GitHub Actions.
+
+## Backtest du portefeuille virtuel
+
+Le backtest part d'un capital virtuel de 1 000 € et utilise uniquement les signaux de la validation chronologique, sans fuite temporelle.
+
+- Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
+- Mode `long-short` : `hausse` cree une position longue et `baisse` une position courte.
+- Chaque jour, la valeur courante du portefeuille est repartitionnee egalement entre les positions actives.
+- Le benchmark est un portefeuille a poids egal reequilibre chaque jour.
+
+Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position et la valeur du benchmark. Les frais, le slippage, le financement des ventes a decouvert, la fiscalite et la liquidite ne sont pas simules.
+
 ## Limites
 
 Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signaux confiants.
 
-Le modele ne prend pas en compte les frais, le slippage, la fiscalite ou la liquidite. Il ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.
+Le modele ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.

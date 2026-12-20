@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from bourse_prediction.data import RAW_COLUMNS, download_market_data, load_csv
+from bourse_prediction.data import RAW_COLUMNS, download_market_data, load_csv, update_csv
 
 
 def test_load_csv_normalizes_columns_and_default_ticker(tmp_path):
@@ -80,3 +80,39 @@ def test_download_market_data_combines_tickers(monkeypatch):
     data = download_market_data(["AAA", "BBB"], start="2024-01-01")
     assert len(data) == 4
     assert set(data["ticker"]) == {"AAA", "BBB"}
+
+
+def test_update_csv_merges_and_writes_latest_data(tmp_path, monkeypatch):
+    path = tmp_path / "prices.csv"
+    pd.DataFrame(
+        {
+            "Date": ["2024-01-02", "2024-01-03"],
+            "ticker": ["AAA", "AAA"],
+            "Open": [10, 11],
+            "High": [12, 13],
+            "Low": [9, 10],
+            "Close": [11, 12],
+            "Volume": [1000, 1100],
+        }
+    ).to_csv(path, index=False)
+
+    def fake_download(tickers, start=None, end=None):
+        assert tickers == ["AAA"]
+        assert start == "2024-01-03"
+        return pd.DataFrame(
+            {
+                "Date": ["2024-01-03", "2024-01-04"],
+                "ticker": ["AAA", "AAA"],
+                "Open": [12, 13],
+                "High": [14, 15],
+                "Low": [11, 12],
+                "Close": [13, 14],
+                "Volume": [1200, 1300],
+            }
+        )
+
+    monkeypatch.setattr("bourse_prediction.data.download_market_data", fake_download)
+    updated = update_csv(path, ["AAA"])
+    assert len(updated) == 3
+    assert len(load_csv(path)) == 3
+    assert updated["Date"].max() == pd.Timestamp("2024-01-04")

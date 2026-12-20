@@ -81,3 +81,41 @@ def download_market_data(
         history["ticker"] = ticker
         frames.append(history)
     return _normalize_frame(pd.concat(frames, ignore_index=True))
+
+
+def update_market_data(
+    existing: pd.DataFrame | None,
+    tickers: list[str],
+    end: str | None = None,
+) -> pd.DataFrame:
+    unique_tickers = list(dict.fromkeys(tickers))
+    if not unique_tickers:
+        raise ValueError("Au moins un ticker est obligatoire")
+
+    frames = []
+    if existing is not None and not existing.empty:
+        frames.append(existing.copy())
+    for ticker in unique_tickers:
+        start = None
+        if existing is not None and not existing.empty:
+            dates = existing.loc[existing["ticker"] == ticker, "Date"]
+            if not dates.empty:
+                start = dates.max().date().isoformat()
+        frames.append(download_market_data([ticker], start=start, end=end))
+    return _normalize_frame(pd.concat(frames, ignore_index=True))
+
+
+def update_csv(
+    path: str | Path,
+    tickers: list[str],
+    end: str | None = None,
+    default_ticker: str | None = None,
+) -> pd.DataFrame:
+    output = Path(path)
+    existing = load_csv(output, default_ticker=default_ticker) if output.exists() else None
+    updated = update_market_data(existing, tickers, end=end)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_name(f"{output.name}.tmp")
+    updated.to_csv(temporary, index=False)
+    temporary.replace(output)
+    return updated

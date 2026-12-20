@@ -7,9 +7,11 @@ Outil Python de prediction de la direction des valeurs boursieres a J+1 avec sci
 ## Fonctionnalités
 
 - Recuperation de plusieurs tickers avec `yfinance`, ou import d'un fichier CSV.
+- Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
 - Calcul de 23 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes et calendrier.
 - Entrainement d'une regression logistique avec validation chronologique *walk-forward*.
 - Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,75 par defaut.
+- Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short.
 - Sauvegarde du modele, des metriques de validation et des tickers dans un fichier `joblib`.
 
 ## Installation
@@ -18,6 +20,26 @@ Outil Python de prediction de la direction des valeurs boursieres a J+1 avec sci
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+```
+
+## Mise à jour quotidienne des données
+
+Actualisez un CSV avec les dernières données disponibles :
+
+```bash
+bourse-prediction update \
+  --data data/market_data.csv \
+  --tickers AAPL MSFT
+```
+
+La commande telecharge les donnees depuis la derniere date de chaque ticker, fusionne sans doublons et ecrit le CSV de façon atomique. Si le fichier n'existe pas, il est cree.
+
+Les commandes `train`, `predict` et `backtest` actualisent automatiquement un CSV avant leur execution par defaut. Utilisez `--no-refresh` pour desactivate cette actualisation, notamment pour des tests hors ligne.
+
+Pour actualiser le fichier chaque jour après la clôture, planifiez cette commande avec `cron` ou GitHub Actions, par exemple :
+
+```cron
+0 18 * * 1-5 cd /chemin/du/projet && .venv/bin/bourse-prediction update --data data/market_data.csv --tickers AAPL MSFT
 ```
 
 ## Entrainement
@@ -51,7 +73,7 @@ Date,ticker,Open,High,Low,Close,Volume
 
 ## Prediction
 
-Avec `yfinance`, en utilisant les tickers du modele ou une liste fournie :
+Avec `yfinance` :
 
 ```bash
 bourse-prediction predict \
@@ -74,6 +96,34 @@ La sortie contient la date de reference, le ticker, le signal, la confiance et l
 - `hausse` si `probability_hausse >= 0,75` ;
 - `baisse` si `probability_baisse >= 0,75` ;
 - `neutre` sinon.
+
+## Backtest du portefeuille virtuel
+
+Portefeuille virtuel de 1 000 €, avec ventes à découvert pour les signaux `baisse` :
+
+```bash
+bourse-prediction backtest \
+  --tickers AAPL MSFT \
+  --start 2015-01-01 \
+  --capital 1000 \
+  --mode long-short \
+  --output-dir artifacts/backtest-long-short
+```
+
+Pour tester uniquement les positions longues :
+
+```bash
+bourse-prediction backtest \
+  --tickers AAPL MSFT \
+  --start 2015-01-01 \
+  --capital 1000 \
+  --mode long \
+  --output-dir artifacts/backtest-long
+```
+
+Le backtest utilise uniquement des signaux produits en validation chronologique. Chaque jour, la valeur courante du portefeuille est repartie egalement entre les positions actives. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv` et `signals.csv`.
+
+Le backtest est virtuel et ne prend pas en compte les frais, le slippage, le financement des positions courtes, la fiscalité ou la liquidité.
 
 ## Validation
 

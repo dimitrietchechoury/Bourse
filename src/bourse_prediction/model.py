@@ -52,6 +52,20 @@ def _probability_up(pipeline: Pipeline, features: pd.DataFrame) -> np.ndarray:
     return pipeline.predict_proba(features)[:, classes.index(1)]
 
 
+def signals_from_probabilities(
+    probability_up: np.ndarray,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+) -> tuple[np.ndarray, np.ndarray]:
+    _validate_threshold(threshold)
+    probability_up = np.asarray(probability_up, dtype=float)
+    probability_down = 1 - probability_up
+    confidence = np.maximum(probability_up, probability_down)
+    signals = np.full(probability_up.shape, "neutre", dtype=object)
+    signals[probability_down >= threshold] = "baisse"
+    signals[probability_up >= threshold] = "hausse"
+    return signals, confidence
+
+
 def create_dataset(data: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     featured = add_technical_features(data)
     feature_columns = list(FEATURE_COLUMNS)
@@ -101,11 +115,11 @@ def evaluate_predictions(
     return metrics
 
 
-def train_model(
+def _walk_forward(
     data: pd.DataFrame,
-    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
-    n_splits: int = 5,
-) -> dict:
+    threshold: float,
+    n_splits: int,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     _validate_threshold(threshold)
     if n_splits < 2:
         raise ValueError("Le nombre de folds de validation doit etre superieur ou egal a 2")
@@ -131,17 +145,45 @@ def train_model(
         pipeline = build_pipeline(feature_columns)
         pipeline.fit(features.loc[train_mask], target.loc[train_mask])
         probability_up = _probability_up(pipeline, features.loc[test_mask])
-        part = dataset.loc[test_mask, ["Date", "ticker", "target"]].copy()
+        signals, confidence = signals_from_probabilities(probability_up, threshold)
+        part = dataset.loc[test_mask, ["Date", "ticker", "target", "next_return"]].copy()
         part["probability_up"] = probability_up
+        part["probability_down"] = 1 - probability_up
+        part["confidence"] = confidence
+        part["signal"] = signals
         validation_parts.append(part)
 
     validation = pd.concat(validation_parts).sort_values(["Date", "ticker"])
+    return validation, dataset, feature_columns
+
+
+def walk_forward_predictions(
+    data: pd.DataFrame,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    n_splits: int = 5,
+) -> pd.DataFrame:
+    validation, _, _ = _walk_forward(data, threshold=threshold, n_splits=n_splits)
+    return validation
+
+
+def train_model(
+    data: pd.DataFrame,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    n_splits: int = 5,
+) -> dict:
+    validation, dataset, feature_columns = _walk_forward(
+        data,
+        threshold=threshold,
+        n_splits=n_splits,
+    )
     metrics = evaluate_predictions(
         validation["target"].to_numpy(),
         validation["probability_up"].to_numpy(),
         threshold=threshold,
     )
 
+    features = dataset[feature_columns + ["ticker"]]
+    target = dataset["target"].astype(int)
     final_pipeline = build_pipeline(feature_columns)
     final_pipeline.fit(features, target)
     return {
@@ -174,25 +216,20 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
     features = latest[feature_columns + ["ticker"]]
     probability_up = _probability_up(artifact["pipeline"], features)
     threshold = float(artifact["threshold"])
+    signals, confidence = signals_from_probabilities(probability_up, threshold)
 
     records = []
-    for (_, row), prob_up in zip(latest.iterrows(), probability_up):
+    for index, (_, row) in enumerate(latest.iterrows()):
+        prob_up = float(probability_up[index])
         prob_down = 1 - prob_up
-        confidence = max(prob_up, prob_down)
-        if prob_up >= threshold:
-            signal = "hausse"
-        elif prob_down >= threshold:
-            signal = "baisse"
-        else:
-            signal = "neutre"
         records.append(
             {
                 "Date": row["Date"].date().isoformat(),
                 "ticker": row["ticker"],
-                "signal": signal,
-                "confidence": float(confidence),
-                "probability_hausse": float(prob_up),
-                "probability_baisse": float(prob_down),
+                "signal": signals[index],
+                "confidence": float(confidence[index]),
+                "probability_hausse": prob_up,
+                "probability_baisse": prob_down,
             }
         )
 
