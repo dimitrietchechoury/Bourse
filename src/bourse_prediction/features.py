@@ -1,0 +1,127 @@
+import numpy as np
+import pandas as pd
+
+from bourse_prediction.data import validate_market_data
+
+FEATURE_COLUMNS = [
+    "return_1d",
+    "return_5d",
+    "return_10d",
+    "return_21d",
+    "volatility_5d",
+    "volatility_21d",
+    "close_sma_5_ratio",
+    "close_sma_10_ratio",
+    "close_sma_20_ratio",
+    "close_sma_50_ratio",
+    "macd_ratio",
+    "rsi_14",
+    "bollinger_width_20",
+    "bollinger_position_20",
+    "high_low_range",
+    "close_location",
+    "open_close_gap",
+    "volume_change_5d",
+    "volume_sma_20_ratio",
+    "day_of_week_sin",
+    "day_of_week_cos",
+    "month_sin",
+    "month_cos",
+]
+
+
+def _rolling_mean(data: pd.DataFrame, column: str, window: int) -> pd.Series:
+    return data.groupby("ticker", sort=False)[column].transform(
+        lambda values: values.rolling(window=window, min_periods=window).mean()
+    )
+
+
+def _rolling_std(data: pd.DataFrame, column: str, window: int) -> pd.Series:
+    return data.groupby("ticker", sort=False)[column].transform(
+        lambda values: values.rolling(window=window, min_periods=window).std()
+    )
+
+
+def _ewm_mean(data: pd.DataFrame, column: str, span: int) -> pd.Series:
+    return data.groupby("ticker", sort=False)[column].transform(
+        lambda values: values.ewm(span=span, adjust=False, min_periods=span).mean()
+    )
+
+
+def _pct_change(data: pd.DataFrame, column: str, periods: int) -> pd.Series:
+    return data.groupby("ticker", sort=False)[column].transform(
+        lambda values: values.pct_change(periods=periods, fill_method=None)
+    )
+
+
+def _diff(data: pd.DataFrame, column: str, periods: int = 1) -> pd.Series:
+    return data.groupby("ticker", sort=False)[column].transform(
+        lambda values: values.diff(periods=periods)
+    )
+
+
+def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
+    validate_market_data(data)
+    featured = data.copy()
+    featured["Date"] = pd.to_datetime(featured["Date"])
+    for column in ["Open", "High", "Low", "Close", "Volume"]:
+        featured[column] = pd.to_numeric(featured[column], errors="coerce")
+    featured = featured.sort_values(["ticker", "Date"]).reset_index(drop=True)
+
+    for periods in [1, 5, 10, 21]:
+        featured[f"return_{periods}d"] = _pct_change(featured, "Close", periods)
+
+    featured["volatility_5d"] = _rolling_std(featured, "return_1d", 5)
+    featured["volatility_21d"] = _rolling_std(featured, "return_1d", 21)
+
+    close = featured["Close"]
+    for window in [5, 10, 20, 50]:
+        average = _rolling_mean(featured, "Close", window)
+        featured[f"close_sma_{window}_ratio"] = close / average - 1
+
+    ema_12 = _ewm_mean(featured, "Close", 12)
+    ema_26 = _ewm_mean(featured, "Close", 26)
+    featured["macd_ratio"] = (ema_12 - ema_26) / close
+
+    delta = _diff(featured, "Close")
+    featured["_gain"] = delta.clip(lower=0)
+    featured["_loss"] = -delta.clip(upper=0)
+    average_gain = _rolling_mean(featured, "_gain", 14)
+    average_loss = _rolling_mean(featured, "_loss", 14)
+    relative_strength = average_gain / average_loss.replace(0, np.nan)
+    rsi = 100 - 100 / (1 + relative_strength)
+    rsi = rsi.mask((average_loss == 0) & (average_gain > 0), 100.0)
+    rsi = rsi.mask((average_loss == 0) & (average_gain == 0), 50.0)
+    featured["rsi_14"] = rsi / 100
+    featured = featured.drop(columns=["_gain", "_loss"])
+
+    middle = _rolling_mean(featured, "Close", 20)
+    standard_deviation = _rolling_std(featured, "Close", 20)
+    upper = middle + 2 * standard_deviation
+    lower = middle - 2 * standard_deviation
+    featured["bollinger_width_20"] = (upper - lower) / middle
+    featured["bollinger_position_20"] = (close - lower) / (upper - lower).replace(0, np.nan)
+
+    featured["high_low_range"] = (featured["High"] - featured["Low"]) / close
+    daily_range = (featured["High"] - featured["Low"]).replace(0, np.nan)
+    featured["close_location"] = (close - featured["Low"]) / daily_range
+    featured["open_close_gap"] = (close - featured["Open"]) / featured["Open"].replace(0, np.nan)
+
+    featured["volume_change_5d"] = _pct_change(featured, "Volume", 5)
+    average_volume = _rolling_mean(featured, "Volume", 20).replace(0, np.nan)
+    featured["volume_sma_20_ratio"] = featured["Volume"] / average_volume
+
+    day_of_week = featured["Date"].dt.day_of_week
+    month = featured["Date"].dt.month - 1
+    featured["day_of_week_sin"] = np.sin(2 * np.pi * day_of_week / 5)
+    featured["day_of_week_cos"] = np.cos(2 * np.pi * day_of_week / 5)
+    featured["month_sin"] = np.sin(2 * np.pi * month / 12)
+    featured["month_cos"] = np.cos(2 * np.pi * month / 12)
+
+    next_close = featured.groupby("ticker", sort=False)["Close"].shift(-1)
+    featured["next_return"] = next_close / close - 1
+    featured["target"] = (featured["next_return"] > 0).astype("Int64")
+    featured.loc[featured["next_return"].isna(), "target"] = pd.NA
+
+    featured[FEATURE_COLUMNS] = featured[FEATURE_COLUMNS].replace([np.inf, -np.inf], np.nan)
+    return featured
