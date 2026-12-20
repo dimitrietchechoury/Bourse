@@ -33,6 +33,8 @@ streamlit run app.py
 
 Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers séparés par des virgules. Le bouton **« Afficher les valeurs boursières du jour »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
 
+![Aperçu de l'interface Streamlit](docs/interface-preview.png)
+
 ## Mise à jour quotidienne des données
 
 Actualisez un CSV avec les dernières données disponibles :
