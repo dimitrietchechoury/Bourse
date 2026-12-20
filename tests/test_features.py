@@ -9,6 +9,11 @@ def test_target_uses_next_session_return(market_data):
     values = featured[featured["ticker"] == "AAA"].reset_index(drop=True)
     expected = values["Close"].shift(-1) / values["Close"] - 1
     pd.testing.assert_series_equal(values["next_return"], expected, check_names=False)
+    pd.testing.assert_series_equal(
+        values["target_date"],
+        values["Date"].shift(-1),
+        check_names=False,
+    )
     assert pd.isna(values["target"].iloc[-1])
     assert values["target"].iloc[0] == int(expected.iloc[0] > 0)
 

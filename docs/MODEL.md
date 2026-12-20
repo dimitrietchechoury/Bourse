@@ -26,15 +26,15 @@ Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs
 
 ## Pipeline scikit-learn
 
-Le pipeline combine :
+Chaque candidat combine :
 
 - une standardisation des features numeriques avec `StandardScaler` ;
 - un encodage one-hot du ticker avec `OneHotEncoder` ;
-- une `LogisticRegression` avec `class_weight="balanced"`.
+- un estimateur : `LogisticRegression`, `RandomForestClassifier` ou `HistGradientBoostingClassifier`.
 
 ## Validation chronologique
 
-La validation utilise `TimeSeriesSplit` sur les dates uniques. Chaque fold d'entrainement precede strictement les dates de validation, ce qui evite de melanger le futur et le passe. Le modele final est ensuite reajusté sur toutes les donnees valides apres l'evaluation.
+La validation utilise `TimeSeriesSplit` sur les dates uniques. La colonne `target_date` permet d'exclure de l'entrainement les lignes dont le rendement cible serait réalisé après la fin du fold d'entrainement. Chaque fold de validation est donc strictement postérieur aux donnees utilisées pour l'entrainement.
 
 Le fichier du modele contient les metriques suivantes :
 
@@ -42,7 +42,18 @@ Le fichier du modele contient les metriques suivantes :
 - `log_loss` et `brier_score` pour la qualite des probabilites ;
 - `coverage` : proportion de lignes dont la probabilite maximale atteint le seuil ;
 - `confident_accuracy` : exactitude parmi uniquement ces lignes confiantes ;
+- `selective_score` : `confident_accuracy × coverage`, qui reward à la fois la précision et la couverture des signals confiants ;
 - `mean_confidence` : probabilite maximale moyenne.
+
+## Comparaison et sélection des modèles
+
+La commande `train` évalue chaque candidat sur les memes folds chronologiques. Le modele est sélectionné selon :
+
+1. le `selective_score` le plus élevé ;
+2. en cas d'égalité, le `balanced_accuracy` le plus élevé ;
+3. puis la couverture et la perte logarithmique.
+
+L'artefact contient le modele sélectionné et les metriques de tous les candidats. Le seuil de decision reste fixé a 0,75 par defaut.
 
 ## Regle de decision a 75 %
 
@@ -58,7 +69,13 @@ La commande `update` actualise un CSV depuis la derniere date de chaque ticker e
 
 ## Backtest du portefeuille virtuel
 
-Le backtest part d'un capital virtuel de 1 000 € et utilise uniquement les signaux de la validation chronologique, sans fuite temporelle.
+Le backtest part d'un capital virtuel de 1 000 € et utilise une validation imbriquée :
+
+- pour chaque fold externe, les candidats sont comparés uniquement sur les donnees d'entrainement du fold avec une validation interne ;
+- le meilleur modele est entraîné sur ce fold d'entrainement puis evalué sur le fold externe suivant ;
+- le modele sélectionné est enregistré dans la colonne `model_name` des signals.
+
+Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fold externe.
 
 - Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
 - Mode `long-short` : `hausse` cree une position longue et `baisse` une position courte.
@@ -69,6 +86,6 @@ Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, 
 
 ## Limites
 
-Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signaux confiants.
+Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.
 
 Le modele ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.

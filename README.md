@@ -1,6 +1,6 @@
 # Bourse Prediction
 
-Outil Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn.
+Outil Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn et Streamlit.
 
 > Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 75 % correspond a une probabilite estimee par le modele, pas a une garantie de 75 % de predictions correctes. Aucune performance financière n'est promise.
 
@@ -9,10 +9,11 @@ Outil Python de prediction de la direction des valeurs boursieres a J+1 avec sci
 - Recuperation de plusieurs tickers avec `yfinance`, ou import d'un fichier CSV.
 - Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
 - Calcul de 23 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes et calendrier.
-- Entrainement d'une regression logistique avec validation chronologique *walk-forward*.
+- Comparaison de `LogisticRegression`, `RandomForestClassifier` et `HistGradientBoostingClassifier`, puis selection du meilleur modele.
 - Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,75 par defaut.
-- Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short.
-- Sauvegarde du modele, des metriques de validation et des tickers dans un fichier `joblib`.
+- Interface Streamlit avec un bouton qui affiche les valeurs du jour.
+- Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short, avec selection du modele dans chaque fold externe.
+- Sauvegarde du modele, des metriques de validation et de la comparaison des modeles dans un fichier `joblib`.
 
 ## Installation
 
@@ -21,6 +22,16 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 ```
+
+## Interface graphique
+
+Lancez l'application Streamlit :
+
+```bash
+streamlit run app.py
+```
+
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers séparés par des virgules. Le bouton **« Afficher les valeurs boursières du jour »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
 
 ## Mise à jour quotidienne des données
 
@@ -42,7 +53,7 @@ Pour actualiser le fichier chaque jour après la clôture, planifiez cette comma
 0 18 * * 1-5 cd /chemin/du/projet && .venv/bin/bourse-prediction update --data data/market_data.csv --tickers AAPL MSFT
 ```
 
-## Entrainement
+## Entrainement et comparaison des modèles
 
 Avec `yfinance` :
 
@@ -53,13 +64,16 @@ bourse-prediction train \
   --output artifacts/model.joblib
 ```
 
-Avec un CSV :
+Par defaut, les trois modeles sont comparés avec une validation chronologique. Le meilleur est selectionné selon le `selective_score`, qui combine l'exactitude des signals confiants et leur couverture. Pour limiter la comparaison :
 
 ```bash
 bourse-prediction train \
   --data prices.csv \
+  --models logistic_regression random_forest \
   --output artifacts/model.joblib
 ```
+
+La sortie JSON et l'artefact `joblib` contiennent `selected_model`, `model_comparison` et les metriques du modele sélectionné.
 
 Le CSV doit contenir les colonnes `Date`, `Open`, `High`, `Low`, `Close` et `Volume`. Ajoutez une colonne `ticker` pour plusieurs valeurs. Pour un CSV sans colonne `ticker`, utilisez `--ticker AAPL`. Des prix OHLCV ajustés sont recommandés.
 
@@ -121,13 +135,13 @@ bourse-prediction backtest \
   --output-dir artifacts/backtest-long
 ```
 
-Le backtest utilise uniquement des signaux produits en validation chronologique. Chaque jour, la valeur courante du portefeuille est repartie egalement entre les positions actives. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv` et `signals.csv`.
+Le backtest utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. Chaque jour, la valeur courante du portefeuille est repartie egalement entre les positions actives. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv` et `signals.csv`.
 
 Le backtest est virtuel et ne prend pas en compte les frais, le slippage, le financement des positions courtes, la fiscalité ou la liquidité.
 
 ## Validation
 
-Le modele produit des metriques sur des predictions hors echantillon : exactitude globale, exactitude équilibrée, perte logarithmique, score de Brier, couverture des signaux confiants et exactitude parmi ces signaux. Voir [docs/MODEL.md](docs/MODEL.md) pour la methode et les limites.
+Le modele produit des metriques sur des predictions hors echantillon : exactitude globale, exactitude équilibrée, perte logarithmique, score de Brier, couverture des signals confiants, exactitude parmi ces signals et `selective_score`. Voir [docs/MODEL.md](docs/MODEL.md) pour la methode et les limites.
 
 ## Tests
 

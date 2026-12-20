@@ -45,6 +45,7 @@ def test_run_backtest_with_market_data(market_data):
         initial_capital=1000,
         mode="long-short",
         n_splits=3,
+        model_names=["logistic_regression"],
     )
     assert summary["initial_capital"] == 1000
     assert len(daily) > 0

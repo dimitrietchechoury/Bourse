@@ -7,10 +7,11 @@ from bourse_prediction.backtest import run_backtest, save_backtest
 from bourse_prediction.data import download_market_data, load_csv, update_csv
 from bourse_prediction.model import (
     DEFAULT_CONFIDENCE_THRESHOLD,
+    MODEL_NAMES,
     load_model,
     predict_latest,
     save_model,
-    train_model,
+    train_best_model,
 )
 
 
@@ -21,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    train_parser = subparsers.add_parser("train", help="Entrainer et validator le modele")
+    train_parser = subparsers.add_parser("train", help="Comparer les modeles et entrainer le meilleur")
     train_source = train_parser.add_mutually_exclusive_group(required=True)
     train_source.add_argument("--data", help="Chemin d'un fichier CSV OHLCV")
     train_source.add_argument("--tickers", nargs="+", help="Tickers yfinance")
@@ -31,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.add_argument("--output", default="artifacts/model.joblib")
     train_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
     train_parser.add_argument("--folds", type=int, default=5)
+    train_parser.add_argument("--models", nargs="+", choices=list(MODEL_NAMES))
     train_parser.add_argument(
         "--refresh",
         action=argparse.BooleanOptionalAction,
@@ -72,6 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     backtest_parser.add_argument("--mode", choices=["long", "long-short"], default="long-short")
     backtest_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
     backtest_parser.add_argument("--folds", type=int, default=5)
+    backtest_parser.add_argument("--models", nargs="+", choices=list(MODEL_NAMES))
     backtest_parser.add_argument(
         "--refresh",
         action=argparse.BooleanOptionalAction,
@@ -120,11 +123,21 @@ def main(argv: list[str] | None = None) -> int:
             data = _load_csv_data(args.data, args.ticker, args.refresh)
         else:
             data = download_market_data(args.tickers, start=args.start, end=args.end)
-        artifact = train_model(data, threshold=args.threshold, n_splits=args.folds)
+        artifact = train_best_model(
+            data,
+            threshold=args.threshold,
+            n_splits=args.folds,
+            model_names=args.models,
+        )
         save_model(artifact, args.output)
         print(
             json.dumps(
-                {"model": args.output, "metrics": artifact["metrics"]},
+                {
+                    "model": args.output,
+                    "selected_model": artifact["model_name"],
+                    "model_comparison": artifact["model_comparison"],
+                    "metrics": artifact["metrics"],
+                },
                 ensure_ascii=False,
                 indent=2,
             )
@@ -142,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             mode=args.mode,
             threshold=args.threshold,
             n_splits=args.folds,
+            model_names=args.models,
         )
         save_backtest(args.output_dir, predictions, daily, summary)
         print(

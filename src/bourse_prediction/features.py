@@ -118,7 +118,9 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     featured["month_sin"] = np.sin(2 * np.pi * month / 12)
     featured["month_cos"] = np.cos(2 * np.pi * month / 12)
 
-    next_close = featured.groupby("ticker", sort=False)["Close"].shift(-1)
+    grouped = featured.groupby("ticker", sort=False)
+    featured["target_date"] = grouped["Date"].shift(-1)
+    next_close = grouped["Close"].shift(-1)
     featured["next_return"] = next_close / close - 1
     featured["target"] = (featured["next_return"] > 0).astype("Int64")
     featured.loc[featured["next_return"].isna(), "target"] = pd.NA

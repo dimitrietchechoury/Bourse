@@ -5,8 +5,10 @@ import pytest
 from bourse_prediction.model import (
     evaluate_predictions,
     load_model,
+    nested_walk_forward_predictions,
     predict_latest,
     save_model,
+    train_best_model,
     train_model,
 )
 
@@ -20,6 +22,7 @@ def test_evaluate_predictions_applies_confidence_threshold():
     assert metrics["confident_rows"] == 2
     assert metrics["coverage"] == 0.5
     assert metrics["confident_accuracy"] == 1.0
+    assert metrics["selective_score"] == 0.5
 
 
 def test_train_predict_and_save_model(market_data, tmp_path):
@@ -47,3 +50,27 @@ def test_train_predict_and_save_model(market_data, tmp_path):
 def test_train_rejects_invalid_threshold(market_data):
     with pytest.raises(ValueError):
         train_model(market_data, threshold=0.4)
+
+
+def test_train_best_model_compares_candidates(market_data):
+    artifact = train_best_model(
+        market_data,
+        n_splits=3,
+        model_names=["logistic_regression", "random_forest"],
+    )
+    assert artifact["model_name"] in {"logistic_regression", "random_forest"}
+    assert len(artifact["model_comparison"]) == 2
+    assert artifact["metrics"]["rows"] > 0
+
+
+def test_nested_walk_forward_tracks_selected_model(market_data):
+    predictions = nested_walk_forward_predictions(
+        market_data,
+        n_splits=3,
+        model_names=["logistic_regression", "random_forest"],
+        inner_splits=2,
+    )
+    assert "model_name" in predictions.columns
+    assert set(predictions["model_name"]).issubset(
+        {"logistic_regression", "random_forest"}
+    )

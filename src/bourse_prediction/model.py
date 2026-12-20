@@ -4,6 +4,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -20,12 +21,49 @@ from bourse_prediction.features import FEATURE_COLUMNS, add_technical_features
 DEFAULT_CONFIDENCE_THRESHOLD = 0.75
 
 
+def _build_logistic_regression() -> LogisticRegression:
+    return LogisticRegression(max_iter=2000, class_weight="balanced", random_state=42)
+
+
+def _build_random_forest() -> RandomForestClassifier:
+    return RandomForestClassifier(
+        n_estimators=100,
+        min_samples_leaf=5,
+        class_weight="balanced",
+        random_state=42,
+        n_jobs=-1,
+    )
+
+
+def _build_hist_gradient_boosting() -> HistGradientBoostingClassifier:
+    return HistGradientBoostingClassifier(
+        max_iter=100,
+        learning_rate=0.05,
+        max_leaf_nodes=15,
+        l2_regularization=1.0,
+        random_state=42,
+    )
+
+
+MODEL_BUILDERS = {
+    "logistic_regression": _build_logistic_regression,
+    "random_forest": _build_random_forest,
+    "hist_gradient_boosting": _build_hist_gradient_boosting,
+}
+MODEL_NAMES = tuple(MODEL_BUILDERS)
+
+
 def _validate_threshold(threshold: float) -> None:
     if not 0.5 <= threshold < 1.0:
         raise ValueError("Le seuil de confiance doit etre dans l'intervalle [0.5, 1.0[")
 
 
-def build_pipeline(feature_columns: list[str]) -> Pipeline:
+def build_pipeline(
+    feature_columns: list[str],
+    model_name: str = "logistic_regression",
+) -> Pipeline:
+    if model_name not in MODEL_BUILDERS:
+        raise ValueError(f"Modele inconnu : {model_name}. Choix : {', '.join(MODEL_NAMES)}")
     preprocessor = ColumnTransformer(
         [
             ("numeric", StandardScaler(), feature_columns),
@@ -36,11 +74,10 @@ def build_pipeline(feature_columns: list[str]) -> Pipeline:
             ),
         ]
     )
-    classifier = LogisticRegression(max_iter=2000, class_weight="balanced", random_state=42)
     return Pipeline(
         [
             ("preprocessor", preprocessor),
-            ("classifier", classifier),
+            ("classifier", MODEL_BUILDERS[model_name]()),
         ]
     )
 
@@ -69,7 +106,9 @@ def signals_from_probabilities(
 def create_dataset(data: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     featured = add_technical_features(data)
     feature_columns = list(FEATURE_COLUMNS)
-    dataset = featured.dropna(subset=feature_columns + ["target", "Date", "ticker"]).copy()
+    dataset = featured.dropna(
+        subset=feature_columns + ["target", "target_date", "Date", "ticker"]
+    ).copy()
     if dataset.empty:
         raise ValueError("Pas assez de donnees valides pour entrainer le modele")
     dataset["target"] = dataset["target"].astype(int)
@@ -112,19 +151,24 @@ def evaluate_predictions(
         ),
         "mean_confidence": float(confidence.mean()),
     }
+    metrics["selective_score"] = (
+        metrics["confident_accuracy"] * metrics["coverage"]
+        if metrics["confident_accuracy"] is not None
+        else 0.0
+    )
     return metrics
 
 
-def _walk_forward(
-    data: pd.DataFrame,
+def _walk_forward_dataset(
+    dataset: pd.DataFrame,
+    feature_columns: list[str],
     threshold: float,
     n_splits: int,
-) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+    model_name: str,
+) -> pd.DataFrame:
     _validate_threshold(threshold)
     if n_splits < 2:
         raise ValueError("Le nombre de folds de validation doit etre superieur ou egal a 2")
-
-    dataset, feature_columns = create_dataset(data)
     unique_dates = np.sort(dataset["Date"].unique())
     if unique_dates.size <= n_splits:
         raise ValueError("Pas assez de dates uniques pour la validation chronologique")
@@ -132,28 +176,49 @@ def _walk_forward(
     features = dataset[feature_columns + ["ticker"]]
     target = dataset["target"].astype(int)
     dates = dataset["Date"]
+    target_dates = dataset["target_date"]
     validation_parts = []
 
     for train_index, test_index in TimeSeriesSplit(n_splits=n_splits).split(unique_dates):
         train_dates = unique_dates[train_index]
         test_dates = unique_dates[test_index]
-        train_mask = dates.isin(train_dates).to_numpy()
+        train_end = train_dates.max()
+        train_mask = (
+            dates.isin(train_dates).to_numpy() & (target_dates <= train_end).to_numpy()
+        )
         test_mask = dates.isin(test_dates).to_numpy()
         if target.loc[train_mask].nunique() < 2:
             raise ValueError("Un fold d'entrainement ne contient qu'une seule classe")
 
-        pipeline = build_pipeline(feature_columns)
+        pipeline = build_pipeline(feature_columns, model_name=model_name)
         pipeline.fit(features.loc[train_mask], target.loc[train_mask])
         probability_up = _probability_up(pipeline, features.loc[test_mask])
         signals, confidence = signals_from_probabilities(probability_up, threshold)
         part = dataset.loc[test_mask, ["Date", "ticker", "target", "next_return"]].copy()
+        part["model_name"] = model_name
         part["probability_up"] = probability_up
         part["probability_down"] = 1 - probability_up
         part["confidence"] = confidence
         part["signal"] = signals
         validation_parts.append(part)
 
-    validation = pd.concat(validation_parts).sort_values(["Date", "ticker"])
+    return pd.concat(validation_parts).sort_values(["Date", "ticker"])
+
+
+def _walk_forward(
+    data: pd.DataFrame,
+    threshold: float,
+    n_splits: int,
+    model_name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+    dataset, feature_columns = create_dataset(data)
+    validation = _walk_forward_dataset(
+        dataset,
+        feature_columns,
+        threshold=threshold,
+        n_splits=n_splits,
+        model_name=model_name,
+    )
     return validation, dataset, feature_columns
 
 
@@ -161,38 +226,35 @@ def walk_forward_predictions(
     data: pd.DataFrame,
     threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
     n_splits: int = 5,
+    model_name: str = "logistic_regression",
 ) -> pd.DataFrame:
-    validation, _, _ = _walk_forward(data, threshold=threshold, n_splits=n_splits)
-    return validation
-
-
-def train_model(
-    data: pd.DataFrame,
-    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
-    n_splits: int = 5,
-) -> dict:
-    validation, dataset, feature_columns = _walk_forward(
+    validation, _, _ = _walk_forward(
         data,
         threshold=threshold,
         n_splits=n_splits,
+        model_name=model_name,
     )
-    metrics = evaluate_predictions(
-        validation["target"].to_numpy(),
-        validation["probability_up"].to_numpy(),
-        threshold=threshold,
-    )
+    return validation
 
-    features = dataset[feature_columns + ["ticker"]]
-    target = dataset["target"].astype(int)
-    final_pipeline = build_pipeline(feature_columns)
-    final_pipeline.fit(features, target)
-    return {
-        "pipeline": final_pipeline,
+
+def _build_artifact(
+    pipeline: Pipeline,
+    dataset: pd.DataFrame,
+    feature_columns: list[str],
+    threshold: float,
+    n_splits: int,
+    model_name: str,
+    metrics: dict,
+    model_comparison: list[dict] | None = None,
+) -> dict:
+    artifact = {
+        "pipeline": pipeline,
         "feature_columns": feature_columns,
         "categorical_columns": ["ticker"],
         "threshold": threshold,
         "n_splits": n_splits,
-        "model_type": "logistic_regression",
+        "model_type": model_name,
+        "model_name": model_name,
         "metrics": metrics,
         "tickers": sorted(dataset["ticker"].unique().tolist()),
         "training_rows": int(len(dataset)),
@@ -200,6 +262,202 @@ def train_model(
         "training_end": dataset["Date"].max().isoformat(),
         "trained_at": pd.Timestamp.now(tz="UTC").isoformat(),
     }
+    if model_comparison is not None:
+        artifact["model_comparison"] = model_comparison
+    return artifact
+
+
+def train_model(
+    data: pd.DataFrame,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    n_splits: int = 5,
+    model_name: str = "logistic_regression",
+) -> dict:
+    validation, dataset, feature_columns = _walk_forward(
+        data,
+        threshold=threshold,
+        n_splits=n_splits,
+        model_name=model_name,
+    )
+    metrics = evaluate_predictions(
+        validation["target"].to_numpy(),
+        validation["probability_up"].to_numpy(),
+        threshold=threshold,
+    )
+    features = dataset[feature_columns + ["ticker"]]
+    target = dataset["target"].astype(int)
+    final_pipeline = build_pipeline(feature_columns, model_name=model_name)
+    final_pipeline.fit(features, target)
+    return _build_artifact(
+        final_pipeline,
+        dataset,
+        feature_columns,
+        threshold,
+        n_splits,
+        model_name,
+        metrics,
+    )
+
+
+def _compare_on_dataset(
+    dataset: pd.DataFrame,
+    feature_columns: list[str],
+    threshold: float,
+    n_splits: int,
+    model_names: list[str],
+) -> list[dict]:
+    results = []
+    for model_name in model_names:
+        validation = _walk_forward_dataset(
+            dataset,
+            feature_columns,
+            threshold=threshold,
+            n_splits=n_splits,
+            model_name=model_name,
+        )
+        metrics = evaluate_predictions(
+            validation["target"].to_numpy(),
+            validation["probability_up"].to_numpy(),
+            threshold=threshold,
+        )
+        results.append(
+            {
+                "model_name": model_name,
+                "metrics": metrics,
+                "validation": validation,
+            }
+        )
+    return results
+
+
+def _select_best_result(results: list[dict]) -> dict:
+    def selection_key(result: dict) -> tuple:
+        metrics = result["metrics"]
+        balanced_accuracy = metrics["balanced_accuracy"]
+        return (
+            metrics["selective_score"],
+            balanced_accuracy if balanced_accuracy is not None else -1.0,
+            metrics["coverage"],
+            -metrics["log_loss"],
+        )
+
+    return max(results, key=selection_key)
+
+
+def compare_models(
+    data: pd.DataFrame,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    n_splits: int = 5,
+    model_names: list[str] | None = None,
+) -> list[dict]:
+    dataset, feature_columns = create_dataset(data)
+    names = list(model_names or MODEL_NAMES)
+    results = _compare_on_dataset(
+        dataset,
+        feature_columns,
+        threshold=threshold,
+        n_splits=n_splits,
+        model_names=names,
+    )
+    return [
+        {"model_name": result["model_name"], "metrics": result["metrics"]}
+        for result in results
+    ]
+
+
+def train_best_model(
+    data: pd.DataFrame,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    n_splits: int = 5,
+    model_names: list[str] | None = None,
+) -> dict:
+    dataset, feature_columns = create_dataset(data)
+    names = list(model_names or MODEL_NAMES)
+    results = _compare_on_dataset(
+        dataset,
+        feature_columns,
+        threshold=threshold,
+        n_splits=n_splits,
+        model_names=names,
+    )
+    best = _select_best_result(results)
+    model_name = best["model_name"]
+    features = dataset[feature_columns + ["ticker"]]
+    target = dataset["target"].astype(int)
+    final_pipeline = build_pipeline(feature_columns, model_name=model_name)
+    final_pipeline.fit(features, target)
+    comparison = [
+        {"model_name": result["model_name"], "metrics": result["metrics"]}
+        for result in results
+    ]
+    return _build_artifact(
+        final_pipeline,
+        dataset,
+        feature_columns,
+        threshold,
+        n_splits,
+        model_name,
+        best["metrics"],
+        model_comparison=comparison,
+    )
+
+
+def nested_walk_forward_predictions(
+    data: pd.DataFrame,
+    threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    n_splits: int = 5,
+    model_names: list[str] | None = None,
+    inner_splits: int = 3,
+) -> pd.DataFrame:
+    if inner_splits < 2:
+        raise ValueError("Le nombre de folds internes doit etre superieur ou egal a 2")
+    dataset, feature_columns = create_dataset(data)
+    names = list(model_names or MODEL_NAMES)
+    unique_dates = np.sort(dataset["Date"].unique())
+    if unique_dates.size <= n_splits:
+        raise ValueError("Pas assez de dates uniques pour la validation chronologique")
+
+    features = dataset[feature_columns + ["ticker"]]
+    target = dataset["target"].astype(int)
+    dates = dataset["Date"]
+    target_dates = dataset["target_date"]
+    validation_parts = []
+
+    for train_index, test_index in TimeSeriesSplit(n_splits=n_splits).split(unique_dates):
+        train_dates = unique_dates[train_index]
+        test_dates = unique_dates[test_index]
+        train_end = train_dates.max()
+        train_mask = (
+            dates.isin(train_dates).to_numpy() & (target_dates <= train_end).to_numpy()
+        )
+        test_mask = dates.isin(test_dates).to_numpy()
+        train_dataset = dataset.loc[train_mask].copy()
+        inner_folds = min(inner_splits, train_dataset["Date"].nunique() - 1)
+        if inner_folds < 2:
+            raise ValueError("Pas assez de dates pour la validation interne de selection")
+
+        results = _compare_on_dataset(
+            train_dataset,
+            feature_columns,
+            threshold=threshold,
+            n_splits=inner_folds,
+            model_names=names,
+        )
+        best = _select_best_result(results)
+        model_name = best["model_name"]
+        pipeline = build_pipeline(feature_columns, model_name=model_name)
+        pipeline.fit(features.loc[train_mask], target.loc[train_mask])
+        probability_up = _probability_up(pipeline, features.loc[test_mask])
+        signals, confidence = signals_from_probabilities(probability_up, threshold)
+        part = dataset.loc[test_mask, ["Date", "ticker", "target", "next_return"]].copy()
+        part["model_name"] = model_name
+        part["probability_up"] = probability_up
+        part["probability_down"] = 1 - probability_up
+        part["confidence"] = confidence
+        part["signal"] = signals
+        validation_parts.append(part)
+
+    return pd.concat(validation_parts).sort_values(["Date", "ticker"])
 
 
 def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:

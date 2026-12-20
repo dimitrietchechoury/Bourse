@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from bourse_prediction.model import DEFAULT_CONFIDENCE_THRESHOLD, walk_forward_predictions
+from bourse_prediction.model import DEFAULT_CONFIDENCE_THRESHOLD, nested_walk_forward_predictions
 
 MODES = {"long", "long-short"}
 
@@ -90,8 +90,16 @@ def run_backtest(
     mode: str = "long-short",
     threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
     n_splits: int = 5,
+    model_names: list[str] | None = None,
+    inner_splits: int = 3,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    predictions = walk_forward_predictions(data, threshold=threshold, n_splits=n_splits)
+    predictions = nested_walk_forward_predictions(
+        data,
+        threshold=threshold,
+        n_splits=n_splits,
+        model_names=model_names,
+        inner_splits=inner_splits,
+    )
     daily, summary = backtest_virtual_portfolio(
         predictions,
         initial_capital=initial_capital,
