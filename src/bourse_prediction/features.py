@@ -3,7 +3,8 @@ import pandas as pd
 
 from bourse_prediction.data import validate_market_data
 
-DEFAULT_HORIZON_SESSIONS = 5
+DEFAULT_HORIZON_SESSIONS = 1
+DEFAULT_TARGET_RETURN = 0.02
 
 FEATURE_COLUMNS = [
     "return_1d",
@@ -77,10 +78,14 @@ def _diff(data: pd.DataFrame, column: str, periods: int = 1) -> pd.Series:
 
 
 def add_technical_features(
-    data: pd.DataFrame, horizon_sessions: int = DEFAULT_HORIZON_SESSIONS
+    data: pd.DataFrame,
+    horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> pd.DataFrame:
     if horizon_sessions < 1:
         raise ValueError("L'horizon doit etre superieur ou egal a une seance")
+    if target_return < 0:
+        raise ValueError("Le rendement cible doit etre positif ou nul")
     validate_market_data(data)
     featured = data.copy()
     featured["Date"] = pd.to_datetime(featured["Date"])
@@ -163,7 +168,7 @@ def add_technical_features(
     featured["target_date"] = grouped["Date"].shift(-horizon_sessions)
     next_close = grouped["Close"].shift(-horizon_sessions)
     featured["next_return"] = next_close / close - 1
-    featured["target"] = (featured["next_return"] > 0).astype("Int64")
+    featured["target"] = (featured["next_return"] > target_return).astype("Int64")
     featured.loc[featured["next_return"].isna(), "target"] = pd.NA
 
     columns_to_clean = FEATURE_COLUMNS + ["atr_14"] + [

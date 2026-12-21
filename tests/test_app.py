@@ -9,7 +9,7 @@ def test_app_displays_daily_signals_button():
     app = AppTest.from_file(APP_PATH).run()
     assert not app.exception
     labels = [button.label for button in app.button]
-    assert "Afficher les valeurs à surveiller pour la semaine" in labels
+    assert "Afficher les valeurs à surveiller pour le lendemain" in labels
     assert "Mettre à jour les données et réentraîner le modèle" in labels
 
 

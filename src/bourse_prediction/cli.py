@@ -11,7 +11,7 @@ from bourse_prediction.data import (
     load_csv,
     update_csv,
 )
-from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS
+from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS, DEFAULT_TARGET_RETURN
 from bourse_prediction.model import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     MODEL_NAMES,
@@ -58,6 +58,15 @@ def _add_horizon_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_target_return_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--target-return",
+        type=float,
+        default=DEFAULT_TARGET_RETURN,
+        help="Rendement minimal vise pour le signal hausse (0,02 = 2 %)",
+    )
+
+
 def _load_news_data(
     path: str | None,
     refresh: bool,
@@ -80,7 +89,7 @@ def _artifact_needs_news(artifact: dict) -> bool:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bourse-prediction",
-        description="Prediction de la direction des valeurs boursieres a J+1",
+        description="Prediction d'une hausse de plus de 2 % au lendemain avec probabilite d'au moins 75 %",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -137,7 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     backtest_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
     backtest_parser.add_argument("--output-dir", default="artifacts/backtest")
     backtest_parser.add_argument("--capital", type=float, default=1000.0)
-    backtest_parser.add_argument("--mode", choices=["long", "long-short"], default="long-short")
+    backtest_parser.add_argument("--mode", choices=["long", "long-short"], default="long")
     backtest_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
     backtest_parser.add_argument("--folds", type=int, default=5)
     backtest_parser.add_argument("--models", nargs="+", choices=list(MODEL_NAMES))
@@ -172,6 +181,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_horizon_argument(train_parser)
     _add_horizon_argument(backtest_parser)
+    _add_target_return_argument(train_parser)
+    _add_target_return_argument(backtest_parser)
     _add_news_arguments(train_parser)
     _add_news_arguments(predict_parser)
     _add_news_arguments(backtest_parser)
@@ -314,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
             n_splits=args.folds,
             model_names=args.models,
             horizon_sessions=args.horizon_sessions,
+            target_return=args.target_return,
         )
         save_model(artifact, args.output)
         print(
@@ -390,6 +402,7 @@ def main(argv: list[str] | None = None) -> int:
                 n_splits=args.folds,
                 model_names=args.models,
                 horizon_sessions=args.horizon_sessions,
+                target_return=args.target_return,
                 atr_multiple=args.atr_multiple,
                 fee_rate=args.fees,
                 slippage_rate=args.slippage,

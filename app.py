@@ -9,8 +9,8 @@ import streamlit as st
 from bourse_prediction.cli import main as cli_main
 from bourse_prediction.daily import get_daily_bets
 from bourse_prediction.data import default_training_start
-from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS
-from bourse_prediction.model import MODEL_NAMES
+from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS, DEFAULT_TARGET_RETURN
+from bourse_prediction.model import DEFAULT_CONFIDENCE_THRESHOLD, MODEL_NAMES
 from bourse_prediction.news import load_news_csv
 from bourse_prediction.universes import DEFAULT_UNIVERSE, UNIVERSES, UNIVERSE_LABELS, resolve_tickers
 from bourse_prediction.update import update_model
@@ -37,7 +37,7 @@ include_general_news = st.checkbox(
     value=True,
 )
 st.caption(
-    "Entraînement par défaut : 24 features techniques, actualité, cinq dernières années, horizon d'une semaine (5 séances) et univers mondial liquide de 437 titres."
+    "Entraînement par défaut : rendement de plus de 2 % au lendemain avec probabilité d'au moins 75 %, univers mondial liquide de 437 titres."
 )
 
 
@@ -134,7 +134,7 @@ def news_args(key):
     ]
 
 
-if st.button("Afficher les valeurs à surveiller pour la semaine", type="primary"):
+if st.button("Afficher les valeurs à surveiller pour le lendemain", type="primary"):
     try:
         news_data = (
             load_news_csv(news_path)
@@ -148,7 +148,7 @@ if st.button("Afficher les valeurs à surveiller pour la semaine", type="primary
             skip_missing=universe == "global_liquid",
         )
         if bets.empty:
-            st.info("Aucune valeur avec un signal de confiance d'au moins 65 % pour la prochaine séance.")
+            st.info("Aucune valeur avec un signal de confiance d'au moins 75 % pour le lendemain.")
         else:
             st.subheader("Valeurs à surveiller pour la prochaine séance")
             st.dataframe(bets, width="stretch", hide_index=True)
@@ -189,13 +189,20 @@ with backend_tabs[0]:
             "train", default_start=default_training_start()
         )
         output = st.text_input("Modèle de sortie", value="artifacts/model.joblib", key="train_output")
-        threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=0.65, step=0.05, key="train_threshold")
+        threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=DEFAULT_CONFIDENCE_THRESHOLD, step=0.05, key="train_threshold")
         folds = st.number_input("Nombre de folds", min_value=2, value=5, step=1, key="train_folds")
         horizon = st.number_input(
             "Horizon (séances)", min_value=1, value=DEFAULT_HORIZON_SESSIONS, step=1, key="train_horizon"
         )
+        target_return_pct = st.number_input(
+            "Rendement minimal (%)",
+            min_value=0.0,
+            value=DEFAULT_TARGET_RETURN * 100,
+            step=0.5,
+            key="train_target_return",
+        )
         models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="train_models")
-        args += ["--output", output, "--threshold", str(threshold), "--folds", str(folds), "--horizon-sessions", str(horizon), "--models", *models]
+        args += ["--output", output, "--threshold", str(threshold), "--folds", str(folds), "--horizon-sessions", str(horizon), "--target-return", str(target_return_pct / 100), "--models", *models]
         args += refresh_args("train") + news_args("train")
         submitted = st.form_submit_button("Entraîner")
     if submitted:
@@ -234,10 +241,17 @@ with backend_tabs[2]:
         output_dir = st.text_input("Dossier de sortie", value="artifacts/backtest", key="backtest_ml_output")
         capital = st.number_input("Capital virtuel", min_value=1.0, value=1000.0, step=100.0, key="backtest_ml_capital")
         mode = st.selectbox("Mode", ["long", "long-short"], key="backtest_ml_mode")
-        threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=0.65, step=0.05, key="backtest_ml_threshold")
+        threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=DEFAULT_CONFIDENCE_THRESHOLD, step=0.05, key="backtest_ml_threshold")
         folds = st.number_input("Nombre de folds", min_value=2, value=5, step=1, key="backtest_ml_folds")
         horizon = st.number_input(
             "Horizon (séances)", min_value=1, value=DEFAULT_HORIZON_SESSIONS, step=1, key="backtest_ml_horizon"
+        )
+        target_return_pct = st.number_input(
+            "Rendement minimal (%)",
+            min_value=0.0,
+            value=DEFAULT_TARGET_RETURN * 100,
+            step=0.5,
+            key="backtest_ml_target_return",
         )
         atr_multiple = st.number_input(
             "Multiple ATR du stop suiveur", min_value=0.1, value=2.0, step=0.1, key="backtest_ml_atr"
@@ -250,6 +264,7 @@ with backend_tabs[2]:
             "--threshold", str(threshold),
             "--folds", str(folds),
             "--horizon-sessions", str(horizon),
+            "--target-return", str(target_return_pct / 100),
             "--atr-multiple", str(atr_multiple),
             "--models", *models,
         ]

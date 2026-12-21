@@ -2,11 +2,11 @@
 
 ## Objectif
 
-Le modele prédit la direction du rendement à une semaine, soit 5 seances de marche, pour chaque ticker :
+Le modele prédit si la valeur augmentera de plus de 2 % au prochain jour de bourse pour chaque ticker :
 
-- cible `1` si `Close(t+5) / Close(t) - 1 > 0` ;
+- cible `1` si `Close(t+1) / Close(t) - 1 > 0,02` ;
 - cible `0` sinon ;
-- les cinq dernieres lignes de chaque ticker sont exclues de l'entrainement car leur cible est inconnue.
+- la derniere ligne de chaque ticker est exclue de l'entrainement car sa cible est inconnue.
 
 L'horizon est configurable avec `horizon_sessions` ; il est enregistré dans l'artefact du modele et utilisé pour les predictions et le backtest.
 
@@ -84,15 +84,15 @@ La commande `train` évalue chaque candidat sur les memes folds chronologiques. 
 2. en cas d'égalité, le `balanced_accuracy` le plus élevé ;
 3. puis la couverture et la perte logarithmique.
 
-L'artefact contient le modele sélectionné et les metriques de tous les candidats. Le seuil de decision reste fixé a 0,65 par defaut.
+L'artefact contient le modele sélectionné, les metriques de tous les candidats, l'horizon et le rendement cible. Le seuil de decision est fixé a 0,75 par defaut et la cible de rendement a 0,02.
 
-## Regle de decision a 65 %
+## Regle de decision a 75 %
 
-Avec le seuil par defaut `0,65` :
+Avec le seuil par defaut `0,75` :
 
-- `probability_up >= 0,65` produit `hausse` ;
-- `probability_down >= 0,65` produit `baisse` ;
-- sinon le signal est `neutre`.
+- `probability_up >= 0,75` produit `hausse` ;
+- sinon le signal est `neutre` ;
+- aucun signal `baisse` n'est genere et aucune position courte n'est prise.
 
 ## Mise à jour des données
 
@@ -109,13 +109,13 @@ Le backtest part d'un capital virtuel de 1 000 € et utilise une validation imb
 Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fold externe.
 
 - Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
-- Mode `long-short` : `hausse` cree une position longue et `baisse` une position courte.
-- Les positions sont entrees au close de la date du signal et conservees pendant 5 seances par defaut.
-- Une sortie automatique a lieu a l'horizon ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes ; pour une position courte, il est abaisse avec les plus bas closes.
+- Aucun signal `baisse` n'est genere ; meme en mode `long-short`, seules les positions longues sont prises.
+- Les positions sont entrees au close de la date du signal et conservees pendant une seance par defaut.
+- Une sortie automatique a lieu au prochain jour de bourse ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes.
 - Les frais et le slippage sont inclus, avec une taille maximale de 20 % par position et 60 % investi par defaut.
 - Le benchmark est un portefeuille a poids egal reequilibre chaque jour.
 
-Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position, les trades et leurs raisons de sortie. Le fichier `trades.csv` est produit pour le backtest IA. Le financement des ventes a decouvert, la fiscalite, la liquidite et l'execution reelle ne sont pas simules.
+Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position, les trades et leurs raisons de sortie. Le fichier `trades.csv` est produit pour le backtest IA. Aucune position courte n'est generee ; la fiscalite, la liquidite et l'execution reelle ne sont pas simulees.
 
 ## Stratégie tendance/ATR
 
@@ -133,6 +133,6 @@ Les parts fractionnaires sont autorisées. Le benchmark est un buy-and-hold à p
 
 ## Limites
 
-Un seuil de probabilite de 65 % ne garantit pas une exactitude de 65 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.
+Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.
 
 Le modele ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.

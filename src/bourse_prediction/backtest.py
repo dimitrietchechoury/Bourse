@@ -5,7 +5,11 @@ import numpy as np
 import pandas as pd
 
 from bourse_prediction.data import RAW_COLUMNS
-from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS, add_technical_features
+from bourse_prediction.features import (
+    DEFAULT_HORIZON_SESSIONS,
+    DEFAULT_TARGET_RETURN,
+    add_technical_features,
+)
 from bourse_prediction.model import DEFAULT_CONFIDENCE_THRESHOLD, nested_walk_forward_predictions
 
 MODES = {"long", "long-short"}
@@ -92,6 +96,7 @@ def backtest_positions(
     initial_capital: float = 1000.0,
     mode: str = "long-short",
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
     atr_multiple: float = 2.0,
     fee_rate: float = 0.001,
     slippage_rate: float = 0.001,
@@ -132,7 +137,7 @@ def backtest_positions(
     signals["Date"] = pd.to_datetime(signals["Date"])
     signals["ticker"] = signals["ticker"].astype(str)
     featured = add_technical_features(
-        market_data, horizon_sessions=horizon_sessions
+        market_data, horizon_sessions=horizon_sessions, target_return=target_return
     ).sort_values(["ticker", "Date"]).reset_index(drop=True)
     featured["_benchmark_return"] = featured.groupby("ticker", sort=False)[
         "Close"
@@ -387,6 +392,7 @@ def backtest_positions(
         "benchmark_total_return": float(benchmark_value / initial_capital - 1),
         "mode": mode,
         "horizon_sessions": horizon_sessions,
+        "target_return": target_return,
         "atr_multiple": atr_multiple,
         "trades": int(len(trades_frame)),
         "positions": int(len(trades_frame)),
@@ -408,6 +414,7 @@ def run_backtest(
     model_names: list[str] | None = None,
     inner_splits: int = 3,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
     atr_multiple: float = 2.0,
     fee_rate: float = 0.001,
     slippage_rate: float = 0.001,
@@ -422,6 +429,7 @@ def run_backtest(
         model_names=model_names,
         inner_splits=inner_splits,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
     daily, trades, summary = backtest_positions(
         predictions,
@@ -429,6 +437,7 @@ def run_backtest(
         initial_capital=initial_capital,
         mode=mode,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
         atr_multiple=atr_multiple,
         fee_rate=fee_rate,
         slippage_rate=slippage_rate,

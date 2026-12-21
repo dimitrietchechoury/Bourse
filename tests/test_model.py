@@ -17,6 +17,7 @@ def test_evaluate_predictions_applies_confidence_threshold():
     metrics = evaluate_predictions(
         np.array([1, 0, 1, 0]),
         np.array([0.8, 0.2, 0.6, 0.7]),
+        threshold=0.65,
     )
     assert metrics["accuracy"] == 0.75
     assert metrics["confident_rows"] == 3
@@ -28,22 +29,24 @@ def test_evaluate_predictions_applies_confidence_threshold():
 def test_train_predict_and_save_model(market_data, tmp_path):
     artifact = train_model(market_data, n_splits=3)
     assert artifact["metrics"]["rows"] > 0
-    assert artifact["horizon_sessions"] == 5
+    assert artifact["horizon_sessions"] == 1
+    assert artifact["target_return"] == 0.02
+    assert artifact["threshold"] == 0.75
     assert set(artifact["tickers"]) == {"AAA", "BBB"}
 
     predictions = predict_latest(artifact, market_data)
     assert len(predictions) == 2
     assert (
         pd.to_datetime(predictions["prediction_date"])
-        > pd.to_datetime(predictions["Date"]) + pd.Timedelta(days=4)
+        > pd.to_datetime(predictions["Date"])
     ).all()
-    assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+    assert set(predictions["signal"]).issubset({"hausse", "neutre"})
     assert np.allclose(
         predictions["probability_hausse"] + predictions["probability_baisse"],
         1,
     )
     confident = predictions[predictions["signal"] != "neutre"]
-    assert (confident["confidence"] >= 0.65).all()
+    assert (confident["confidence"] >= 0.75).all()
 
     model_path = tmp_path / "model.joblib"
     save_model(artifact, model_path)
@@ -85,3 +88,12 @@ def test_additional_classifiers_are_registered():
     from bourse_prediction.model import MODEL_NAMES
 
     assert {"extra_trees", "gradient_boosting"}.issubset(MODEL_NAMES)
+
+
+def test_signals_are_long_only_at_75_percent():
+    from bourse_prediction.model import signals_from_probabilities
+
+    signals, _ = signals_from_probabilities(
+        np.array([0.80, 0.20, 0.75, 0.74]), threshold=0.75
+    )
+    assert signals.tolist() == ["hausse", "neutre", "hausse", "neutre"]

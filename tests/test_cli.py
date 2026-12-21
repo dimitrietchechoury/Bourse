@@ -45,7 +45,7 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
     ) == 0
     predictions = pd.read_csv(output_path)
     assert len(predictions) == 2
-    assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+    assert set(predictions["signal"]).issubset({"hausse", "neutre"})
 
 
 def test_cli_backtest_csv(market_data, tmp_path, capsys):

@@ -23,12 +23,13 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from bourse_prediction.features import (
     DEFAULT_HORIZON_SESSIONS,
+    DEFAULT_TARGET_RETURN,
     FEATURE_COLUMNS,
     NEWS_FEATURE_COLUMNS,
     add_technical_features,
 )
 
-DEFAULT_CONFIDENCE_THRESHOLD = 0.65
+DEFAULT_CONFIDENCE_THRESHOLD = 0.75
 
 
 def _build_logistic_regression() -> LogisticRegression:
@@ -129,15 +130,18 @@ def signals_from_probabilities(
     probability_down = 1 - probability_up
     confidence = np.maximum(probability_up, probability_down)
     signals = np.full(probability_up.shape, "neutre", dtype=object)
-    signals[probability_down >= threshold] = "baisse"
     signals[probability_up >= threshold] = "hausse"
     return signals, confidence
 
 
 def create_dataset(
-    data: pd.DataFrame, horizon_sessions: int = DEFAULT_HORIZON_SESSIONS
+    data: pd.DataFrame,
+    horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> tuple[pd.DataFrame, list[str]]:
-    featured = add_technical_features(data, horizon_sessions=horizon_sessions)
+    featured = add_technical_features(
+        data, horizon_sessions=horizon_sessions, target_return=target_return
+    )
     feature_columns = [
         column
         for column in FEATURE_COLUMNS + NEWS_FEATURE_COLUMNS
@@ -248,9 +252,10 @@ def _walk_forward(
     n_splits: int,
     model_name: str,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     dataset, feature_columns = create_dataset(
-        data, horizon_sessions=horizon_sessions
+        data, horizon_sessions=horizon_sessions, target_return=target_return
     )
     validation = _walk_forward_dataset(
         dataset,
@@ -268,6 +273,7 @@ def walk_forward_predictions(
     n_splits: int = 5,
     model_name: str = "logistic_regression",
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> pd.DataFrame:
     validation, _, _ = _walk_forward(
         data,
@@ -275,6 +281,7 @@ def walk_forward_predictions(
         n_splits=n_splits,
         model_name=model_name,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
     return validation
 
@@ -289,6 +296,7 @@ def _build_artifact(
     metrics: dict,
     model_comparison: list[dict] | None = None,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> dict:
     artifact = {
         "pipeline": pipeline,
@@ -297,6 +305,7 @@ def _build_artifact(
         "threshold": threshold,
         "n_splits": n_splits,
         "horizon_sessions": horizon_sessions,
+        "target_return": target_return,
         "model_type": model_name,
         "model_name": model_name,
         "metrics": metrics,
@@ -317,6 +326,7 @@ def train_model(
     n_splits: int = 5,
     model_name: str = "logistic_regression",
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> dict:
     validation, dataset, feature_columns = _walk_forward(
         data,
@@ -324,6 +334,7 @@ def train_model(
         n_splits=n_splits,
         model_name=model_name,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
     metrics = evaluate_predictions(
         validation["target"].to_numpy(),
@@ -343,6 +354,7 @@ def train_model(
         model_name,
         metrics,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
 
 
@@ -397,9 +409,10 @@ def compare_models(
     n_splits: int = 5,
     model_names: list[str] | None = None,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> list[dict]:
     dataset, feature_columns = create_dataset(
-        data, horizon_sessions=horizon_sessions
+        data, horizon_sessions=horizon_sessions, target_return=target_return
     )
     names = list(model_names or MODEL_NAMES)
     results = _compare_on_dataset(
@@ -421,9 +434,10 @@ def train_best_model(
     n_splits: int = 5,
     model_names: list[str] | None = None,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> dict:
     dataset, feature_columns = create_dataset(
-        data, horizon_sessions=horizon_sessions
+        data, horizon_sessions=horizon_sessions, target_return=target_return
     )
     names = list(model_names or MODEL_NAMES)
     results = _compare_on_dataset(
@@ -453,6 +467,7 @@ def train_best_model(
         best["metrics"],
         model_comparison=comparison,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
 
 
@@ -463,11 +478,12 @@ def nested_walk_forward_predictions(
     model_names: list[str] | None = None,
     inner_splits: int = 3,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> pd.DataFrame:
     if inner_splits < 2:
         raise ValueError("Le nombre de folds internes doit etre superieur ou egal a 2")
     dataset, feature_columns = create_dataset(
-        data, horizon_sessions=horizon_sessions
+        data, horizon_sessions=horizon_sessions, target_return=target_return
     )
     names = list(model_names or MODEL_NAMES)
     unique_dates = np.sort(dataset["Date"].unique())
@@ -524,7 +540,10 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
 
     feature_columns = list(artifact["feature_columns"])
     horizon_sessions = int(artifact.get("horizon_sessions", 1))
-    featured = add_technical_features(data, horizon_sessions=horizon_sessions)
+    target_return = float(artifact.get("target_return", DEFAULT_TARGET_RETURN))
+    featured = add_technical_features(
+        data, horizon_sessions=horizon_sessions, target_return=target_return
+    )
     missing = [column for column in feature_columns if column not in featured.columns]
     if missing:
         raise ValueError(

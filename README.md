@@ -1,8 +1,8 @@
 # Bourse Prediction
 
-Outil Python de prediction de la direction des valeurs boursieres a une semaine avec scikit-learn et Streamlit.
+Outil Python de prediction de la hausse des valeurs boursieres au lendemain avec scikit-learn et Streamlit.
 
-> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 65 % correspond a une probabilite estimee par le modele, pas a une garantie de 65 % de predictions correctes. Aucune performance financière n'est promise.
+> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 75 % correspond a une probabilite estimee par le modele, pas a une garantie de 75 % de predictions correctes. Aucune performance financière n'est promise.
 
 ## Fonctionnalités
 
@@ -10,7 +10,7 @@ Outil Python de prediction de la direction des valeurs boursieres a une semaine 
 - Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
 - Calcul de 24 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes, calendrier et probabilite historique de hausse sur 21 seances.
 - Comparaison de `LogisticRegression`, `RandomForestClassifier`, `HistGradientBoostingClassifier`, `ExtraTreesClassifier` et `GradientBoostingClassifier`, puis selection du meilleur modele sur la validation.
-- Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,65 par defaut.
+- Signaux `hausse` ou `neutre` uniquement, avec une probabilite de hausse d'au moins 0,75 par defaut et une cible de rendement superieure a 2 %.
 - Interface Streamlit avec un bouton qui affiche les valeurs a surveiller pour la semaine.
 - Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short, avec selection du modele dans chaque fold externe.
 - Sauvegarde du modele, des metriques de validation et de la comparaison des modeles dans un fichier `joblib`.
@@ -31,7 +31,7 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `global_liquid`, qui regroupe 437 actions et ETF liquides validés sur plusieurs places mondiales. L’univers `all` conserve les 14 tickers initiaux du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour la semaine »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique la date cible à 5 séances. Si aucun signal ne l'atteint, un message l'indique. Les ventes automatiques sont simulées dans le portefeuille virtuel ; aucun ordre réel n'est placé.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `global_liquid`, qui regroupe 437 actions et ETF liquides validés sur plusieurs places mondiales. L’univers `all` conserve les 14 tickers initiaux du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour le lendemain »** affiche uniquement les signaux `hausse` dont la probabilité atteint 75 %. La colonne `prediction_date` indique le prochain jour de bourse. Si aucun signal ne l'atteint, un message l'indique. Les ventes automatiques sont simulées dans le portefeuille virtuel ; aucun ordre réel n'est placé.
 
 Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
 
@@ -39,7 +39,7 @@ Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le mêm
 bourse-prediction train --universe all --output artifacts/model.joblib
 ```
 
-Par défaut, l'entraînement utilise les **cinq dernières années** et un horizon d'**une semaine, soit 5 séances de bourse** (`--horizon-sessions 5`). Vous pouvez modifier ces valeurs dans le formulaire ou avec les options `--start` et `--horizon-sessions`.
+Par défaut, l'entraînement utilise les **cinq dernières années**, un horizon d'**une séance** et une cible de **rendement supérieur à 2 %** (`--target-return 0.02`). Le signal `hausse` exige une probabilité d'au moins **75 %** (`--threshold 0.75`). Vous pouvez modifier ces valeurs dans le formulaire ou avec les options `--start`, `--horizon-sessions`, `--target-return` et `--threshold`.
 
 Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
 
@@ -173,26 +173,14 @@ bourse-prediction predict \
   --output predictions.csv
 ```
 
-La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne la prochaine semaine, soit 5 seances de marche :
+La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne le prochain jour de bourse et une hausse de plus de 2 % :
 
-- `hausse` si `probability_hausse >= 0,65` ;
-- `baisse` si `probability_baisse >= 0,65` ;
-- `neutre` sinon.
+- `hausse` si `probability_hausse >= 0,75` ;
+- `neutre` sinon, y compris lorsque la probabilité de baisse est élevée ; aucune position courte n'est générée.
 
 ## Backtest du portefeuille virtuel
 
-Portefeuille virtuel de 1 000 €, avec ventes à découvert pour les signaux `baisse` :
-
-```bash
-bourse-prediction backtest \
-  --tickers AAPL MSFT \
-  --start 2015-01-01 \
-  --capital 1000 \
-  --mode long-short \
-  --output-dir artifacts/backtest-long-short
-```
-
-Pour tester uniquement les positions longues :
+Portefeuille virtuel de 1 000 €, avec uniquement des positions longues pour les signaux `hausse` :
 
 ```bash
 bourse-prediction backtest \
@@ -203,9 +191,9 @@ bourse-prediction backtest \
   --output-dir artifacts/backtest-long
 ```
 
-Le backtest IA utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. La cible est le rendement à **5 séances**. Chaque signal est exécuté au close de sa date. Une position est vendue à la 5e séance ou plus tôt si le **stop suiveur ATR** est touché ; par défaut, le stop est relevé à `plus haut close - 2 × ATR` pour une position longue. Les frais et le slippage sont de 0,1 % par exécution par défaut, avec un maximum de 20 % par position et 60 % investi. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv`, `signals.csv` et `trades.csv`.
+Le backtest IA utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. La cible est un **rendement supérieur à 2 % au prochain jour de bourse**, avec un signal `hausse` uniquement si `probability_hausse >= 0,75`. Chaque signal est exécuté au close de sa date. Une position est vendue au prochain jour de bourse ou plus tôt si le **stop suiveur ATR** est touché ; par défaut, le stop est relevé à `plus haut close - 2 × ATR`. Les frais et le slippage sont de 0,1 % par exécution par défaut, avec un maximum de 20 % par position et 60 % investi. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv`, `signals.csv` et `trades.csv`.
 
-Le backtest reste virtuel : le financement des positions courtes, la fiscalité, la liquidité et l'exécution réelle ne sont pas simulés. La vente automatique concerne uniquement ce portefeuille virtuel.
+Le backtest reste virtuel : aucune position courte n'est générée ; la fiscalité, la liquidité et l'exécution réelle ne sont pas simulées. La vente automatique concerne uniquement ce portefeuille virtuel.
 
 ## Stratégie tendance/ATR (long-only)
 

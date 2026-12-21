@@ -4,18 +4,18 @@ import pandas as pd
 from bourse_prediction.features import FEATURE_COLUMNS, add_technical_features
 
 
-def test_target_uses_next_five_sessions_return(market_data):
+def test_target_uses_next_session_and_two_percent_threshold(market_data):
     featured = add_technical_features(market_data)
     values = featured[featured["ticker"] == "AAA"].reset_index(drop=True)
-    expected = values["Close"].shift(-5) / values["Close"] - 1
+    expected = values["Close"].shift(-1) / values["Close"] - 1
     pd.testing.assert_series_equal(values["next_return"], expected, check_names=False)
     pd.testing.assert_series_equal(
         values["target_date"],
-        values["Date"].shift(-5),
+        values["Date"].shift(-1),
         check_names=False,
     )
-    assert values["target"].iloc[-5:].isna().all()
-    assert values["target"].iloc[0] == int(expected.iloc[0] > 0)
+    assert pd.isna(values["target"].iloc[-1])
+    assert values["target"].iloc[0] == int(expected.iloc[0] > 0.02)
 
 
 def test_historical_up_probability_uses_previous_days(market_data):

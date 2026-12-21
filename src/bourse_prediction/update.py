@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from bourse_prediction.data import default_training_start, download_market_data
-from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS
+from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS, DEFAULT_TARGET_RETURN
 from bourse_prediction.model import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     load_model,
@@ -24,6 +24,7 @@ def update_model(
     n_splits: int = 5,
     model_names: list[str] | None = None,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
     skip_missing: bool = False,
 ) -> dict:
     if tickers is None:
@@ -52,6 +53,7 @@ def update_model(
         n_splits=n_splits,
         model_names=model_names,
         horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
     save_model(artifact, model_path)
     return artifact

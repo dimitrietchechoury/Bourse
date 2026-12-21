@@ -53,7 +53,7 @@ def test_run_backtest_with_market_data(market_data):
     )
     assert summary["initial_capital"] == 1000
     assert len(daily) > 0
-    assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+    assert set(predictions["signal"]).issubset({"hausse", "neutre"})
 
 
 def position_market_data(closes):
