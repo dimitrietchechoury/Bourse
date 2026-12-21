@@ -16,9 +16,13 @@ from sklearn.model_selection import TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from bourse_prediction.features import FEATURE_COLUMNS, add_technical_features
+from bourse_prediction.features import (
+    FEATURE_COLUMNS,
+    NEWS_FEATURE_COLUMNS,
+    add_technical_features,
+)
 
-DEFAULT_CONFIDENCE_THRESHOLD = 0.75
+DEFAULT_CONFIDENCE_THRESHOLD = 0.65
 
 
 def _build_logistic_regression() -> LogisticRegression:
@@ -105,7 +109,11 @@ def signals_from_probabilities(
 
 def create_dataset(data: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     featured = add_technical_features(data)
-    feature_columns = list(FEATURE_COLUMNS)
+    feature_columns = [
+        column
+        for column in FEATURE_COLUMNS + NEWS_FEATURE_COLUMNS
+        if column in featured.columns
+    ]
     dataset = featured.dropna(
         subset=feature_columns + ["target", "target_date", "Date", "ticker"]
     ).copy()
@@ -467,6 +475,12 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
 
     feature_columns = list(artifact["feature_columns"])
     featured = add_technical_features(data)
+    missing = [column for column in feature_columns if column not in featured.columns]
+    if missing:
+        raise ValueError(
+            f"Features manquantes pour la prediction : {', '.join(missing)}. "
+            "Fournissez les actualités si le modèle les utilise."
+        )
     valid = featured.dropna(subset=feature_columns).copy()
     if valid.empty:
         raise ValueError("Pas assez de features valides pour produire une prediction")

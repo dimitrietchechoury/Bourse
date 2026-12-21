@@ -19,10 +19,10 @@ def test_evaluate_predictions_applies_confidence_threshold():
         np.array([0.8, 0.2, 0.6, 0.7]),
     )
     assert metrics["accuracy"] == 0.75
-    assert metrics["confident_rows"] == 2
-    assert metrics["coverage"] == 0.5
-    assert metrics["confident_accuracy"] == 1.0
-    assert metrics["selective_score"] == 0.5
+    assert metrics["confident_rows"] == 3
+    assert metrics["coverage"] == 0.75
+    assert metrics["confident_accuracy"] == pytest.approx(2 / 3)
+    assert metrics["selective_score"] == pytest.approx(0.5)
 
 
 def test_train_predict_and_save_model(market_data, tmp_path):
@@ -38,7 +38,7 @@ def test_train_predict_and_save_model(market_data, tmp_path):
         1,
     )
     confident = predictions[predictions["signal"] != "neutre"]
-    assert (confident["confidence"] >= 0.75).all()
+    assert (confident["confidence"] >= 0.65).all()
 
     model_path = tmp_path / "model.joblib"
     save_model(artifact, model_path)

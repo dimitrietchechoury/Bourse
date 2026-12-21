@@ -2,7 +2,7 @@
 
 Outil Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn et Streamlit.
 
-> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 75 % correspond a une probabilite estimee par le modele, pas a une garantie de 75 % de predictions correctes. Aucune performance financière n'est promise.
+> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 65 % correspond a une probabilite estimee par le modele, pas a une garantie de 65 % de predictions correctes. Aucune performance financière n'est promise.
 
 ## Fonctionnalités
 
@@ -10,7 +10,7 @@ Outil Python de prediction de la direction des valeurs boursieres a J+1 avec sci
 - Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
 - Calcul de 23 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes et calendrier.
 - Comparaison de `LogisticRegression`, `RandomForestClassifier` et `HistGradientBoostingClassifier`, puis selection du meilleur modele.
-- Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,75 par defaut.
+- Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,65 par defaut.
 - Interface Streamlit avec un bouton qui affiche les valeurs du jour.
 - Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short, avec selection du modele dans chaque fold externe.
 - Sauvegarde du modele, des metriques de validation et de la comparaison des modeles dans un fichier `joblib`.
@@ -54,6 +54,22 @@ Pour actualiser le fichier chaque jour après la clôture, planifiez cette comma
 ```cron
 0 18 * * 1-5 cd /chemin/du/projet && .venv/bin/bourse-prediction update --data data/market_data.csv --tickers AAPL MSFT
 ```
+
+## Actualités quotidiennes
+
+Collectez et stockez les actualités des tickers :
+
+```bash
+bourse-prediction news-update \
+  --data data/news.csv \
+  --tickers AAPL MSFT
+```
+
+La commande fusionne les articles sans doublons. Six features sont calculées à partir des titres : nombre d'articles à 1, 5 et 21 jours et sentiment à 1, 5 et 21 jours. Le sentiment est un score lexical simple entre -1 et 1. Pour éviter toute fuite temporelle, les features à la date `t` utilisent uniquement l'actualité jusqu'à `t-1`.
+
+Utilisez `--news-data data/news.csv` avec `train`, `predict` ou le backtest IA. L'actualisation du fichier est automatique par défaut ; `--no-news-refresh` la désactive pour les tests hors ligne. Planifiez `news-update` chaque jour avec `cron` ou GitHub Actions pour constituer progressivement un historique.
+
+**Limite importante :** `yfinance` ne fournit que peu d'articles récents, pas une archive historique complète. Un backtest sur plusieurs années avec des actualités n'est donc pas encore représentatif. Pour une évaluation fiable, il faut accumuler les articles chaque jour ou utiliser une source historique.
 
 ## Entrainement et comparaison des modèles
 
@@ -109,8 +125,8 @@ bourse-prediction predict \
 
 La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne la prochaine seance de marche :
 
-- `hausse` si `probability_hausse >= 0,75` ;
-- `baisse` si `probability_baisse >= 0,75` ;
+- `hausse` si `probability_hausse >= 0,65` ;
+- `baisse` si `probability_baisse >= 0,65` ;
 - `neutre` sinon.
 
 ## Backtest du portefeuille virtuel

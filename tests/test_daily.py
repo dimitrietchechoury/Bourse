@@ -17,4 +17,4 @@ def test_get_daily_bets_returns_only_confident_signals(market_data, tmp_path):
 
     pd.testing.assert_frame_equal(bets, expected)
     assert set(bets["signal"]).issubset({"hausse", "baisse"})
-    assert (bets["confidence"] >= 0.75).all()
+    assert (bets["confidence"] >= 0.65).all()

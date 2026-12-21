@@ -24,6 +24,17 @@ Les features sont calculees par ticker avec des donnees disponibles a la date `t
 
 Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs infinies sont converties en valeurs manquantes.
 
+## Actualités et sentiment
+
+La commande `news-update` collecte les articles `yfinance` et les stocke dans un CSV sans doublons. Six features sont ajoutées aux features techniques :
+
+- `news_count_1d`, `news_count_5d`, `news_count_21d` ;
+- `news_sentiment_1d`, `news_sentiment_5d`, `news_sentiment_21d`.
+
+Le sentiment est calculé avec un lexique simple de mots positifs et négatifs dans les titres, normalisé entre -1 et 1. Les features sont décalées d'un jour calendaire : à la date `t`, elles utilisent uniquement l'actualité jusqu'à `t-1`, ce qui évite d'utiliser l'actualité du jour pour prédire le lendemain.
+
+La collecte `yfinance` ne couvre que peu d'articles récents. Pour une validation historique robuste, il faut accumuler les actualités chaque jour ou utiliser une source d'archive. Le sentiment lexical est une feature simple et ne remplace pas une analyse d'actualité avancée.
+
 ## Pipeline scikit-learn
 
 Chaque candidat combine :
@@ -53,14 +64,14 @@ La commande `train` évalue chaque candidat sur les memes folds chronologiques. 
 2. en cas d'égalité, le `balanced_accuracy` le plus élevé ;
 3. puis la couverture et la perte logarithmique.
 
-L'artefact contient le modele sélectionné et les metriques de tous les candidats. Le seuil de decision reste fixé a 0,75 par defaut.
+L'artefact contient le modele sélectionné et les metriques de tous les candidats. Le seuil de decision reste fixé a 0,65 par defaut.
 
-## Regle de decision a 75 %
+## Regle de decision a 65 %
 
-Avec le seuil par defaut `0,75` :
+Avec le seuil par defaut `0,65` :
 
-- `probability_up >= 0,75` produit `hausse` ;
-- `probability_down >= 0,75` produit `baisse` ;
+- `probability_up >= 0,65` produit `hausse` ;
+- `probability_down >= 0,65` produit `baisse` ;
 - sinon le signal est `neutre`.
 
 ## Mise à jour des données
@@ -100,6 +111,6 @@ Les parts fractionnaires sont autorisées. Le benchmark est un buy-and-hold à p
 
 ## Limites
 
-Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.
+Un seuil de probabilite de 65 % ne garantit pas une exactitude de 65 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.
 
 Le modele ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.

@@ -29,6 +29,15 @@ FEATURE_COLUMNS = [
     "month_cos",
 ]
 
+NEWS_FEATURE_COLUMNS = [
+    "news_count_1d",
+    "news_count_5d",
+    "news_count_21d",
+    "news_sentiment_1d",
+    "news_sentiment_5d",
+    "news_sentiment_21d",
+]
+
 
 def _rolling_mean(data: pd.DataFrame, column: str, window: int) -> pd.Series:
     return data.groupby("ticker", sort=False)[column].transform(
@@ -125,5 +134,8 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     featured["target"] = (featured["next_return"] > 0).astype("Int64")
     featured.loc[featured["next_return"].isna(), "target"] = pd.NA
 
-    featured[FEATURE_COLUMNS] = featured[FEATURE_COLUMNS].replace([np.inf, -np.inf], np.nan)
+    columns_to_clean = FEATURE_COLUMNS + [
+        column for column in NEWS_FEATURE_COLUMNS if column in featured.columns
+    ]
+    featured[columns_to_clean] = featured[columns_to_clean].replace([np.inf, -np.inf], np.nan)
     return featured

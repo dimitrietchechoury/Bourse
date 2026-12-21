@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import streamlit as st
 
 from bourse_prediction.daily import get_daily_bets
+from bourse_prediction.news import load_news_csv
 
 st.set_page_config(page_title="Bourse Prediction", page_icon="📈")
 st.title("Bourse Prediction")
@@ -12,13 +15,19 @@ tickers_text = st.text_input(
     value="",
     help="Si vide, les tickers du modèle sont utilisés.",
 )
+news_path = st.text_input("Chemin des actualités CSV", value="data/news.csv")
 
 if st.button("Afficher les valeurs boursières du jour", type="primary"):
     try:
         tickers = [ticker.strip() for ticker in tickers_text.split(",") if ticker.strip()] or None
-        bets = get_daily_bets(model_path, tickers=tickers)
+        news_data = (
+            load_news_csv(news_path)
+            if news_path and Path(news_path).exists()
+            else None
+        )
+        bets = get_daily_bets(model_path, tickers=tickers, news_data=news_data)
         if bets.empty:
-            st.info("Aucune valeur avec un signal de confiance d'au moins 75 % pour aujourd'hui.")
+            st.info("Aucune valeur avec un signal de confiance d'au moins 65 % pour aujourd'hui.")
         else:
             st.subheader("Valeurs à surveiller aujourd'hui")
             st.dataframe(bets, use_container_width=True, hide_index=True)

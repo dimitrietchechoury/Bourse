@@ -13,11 +13,40 @@ from bourse_prediction.model import (
     save_model,
     train_best_model,
 )
+from bourse_prediction.news import (
+    add_news_features,
+    load_news_csv,
+    update_news_csv,
+)
 from bourse_prediction.strategy import (
     TrendStrategyConfig,
     save_trend_backtest,
     trend_backtest,
 )
+
+
+def _add_news_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--news-data", help="Chemin du CSV d'actualités")
+    parser.add_argument(
+        "--news-refresh",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Actualise le CSV d'actualités avant utilisation",
+    )
+
+
+def _load_news_data(path: str | None, refresh: bool, tickers: list[str]):
+    if not path:
+        return None
+    if refresh:
+        return update_news_csv(path, tickers)
+    return load_news_csv(path)
+
+
+def _artifact_needs_news(artifact: dict) -> bool:
+    return any(
+        column.startswith("news_") for column in artifact.get("feature_columns", [])
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -95,6 +124,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="Actualise le CSV avant le backtest",
     )
+
+    news_parser = subparsers.add_parser(
+        "news-update", help="Collecte quotidienne des actualités"
+    )
+    news_parser.add_argument("--data", required=True, help="Chemin du CSV d'actualités")
+    news_parser.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+
+    _add_news_arguments(train_parser)
+    _add_news_arguments(predict_parser)
+    _add_news_arguments(backtest_parser)
     return parser
 
 
@@ -109,6 +148,28 @@ def _load_csv_data(path: str, default_ticker: str | None, refresh: bool):
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "news-update":
+        path = Path(args.data)
+        tickers = args.tickers
+        if tickers is None:
+            if not path.exists():
+                parser.error("--tickers est requis si le CSV d'actualités n'existe pas")
+            tickers = load_news_csv(path)["ticker"].unique().tolist()
+        updated = update_news_csv(path, tickers)
+        print(
+            json.dumps(
+                {
+                    "data": str(path),
+                    "rows": int(len(updated)),
+                    "tickers": sorted(updated["ticker"].unique().tolist()),
+                    "last_date": updated["Date"].max().date().isoformat(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
 
     if args.command == "update":
         path = Path(args.data)
@@ -137,6 +198,13 @@ def main(argv: list[str] | None = None) -> int:
             data = _load_csv_data(args.data, args.ticker, args.refresh)
         else:
             data = download_market_data(args.tickers, start=args.start, end=args.end)
+        news_data = _load_news_data(
+            args.news_data,
+            args.news_refresh,
+            data["ticker"].unique().tolist(),
+        )
+        if news_data is not None:
+            data = add_news_features(data, news_data)
         artifact = train_best_model(
             data,
             threshold=args.threshold,
@@ -182,6 +250,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             save_trend_backtest(args.output_dir, daily, trades, summary)
         else:
+            news_data = _load_news_data(
+                args.news_data,
+                args.news_refresh,
+                data["ticker"].unique().tolist(),
+            )
+            if news_data is not None:
+                data = add_news_features(data, news_data)
             predictions, daily, summary = run_backtest(
                 data,
                 initial_capital=args.capital,
@@ -214,6 +289,15 @@ def main(argv: list[str] | None = None) -> int:
         tickers = args.tickers or artifact.get("tickers") or []
         data = download_market_data(tickers, start=args.start, end=args.end)
 
+    if _artifact_needs_news(artifact) and not args.news_data:
+        parser.error("Ce modèle utilise l'actualité ; fournissez --news-data")
+    news_data = _load_news_data(
+        args.news_data,
+        args.news_refresh,
+        data["ticker"].unique().tolist(),
+    )
+    if news_data is not None:
+        data = add_news_features(data, news_data)
     predictions = predict_latest(artifact, data)
     if args.output:
         output = Path(args.output)
