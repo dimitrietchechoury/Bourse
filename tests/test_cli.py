@@ -74,7 +74,8 @@ def test_cli_backtest_csv(market_data, tmp_path, capsys):
     ) == 0
     output = json.loads(capsys.readouterr().out)
     assert output["summary"]["initial_capital"] == 1000
-    assert output["summary"]["take_profit_return"] == 0.02
+    assert output["summary"]["take_profit_return"] == 0.015
+    assert output["summary"]["stop_loss_return"] == 0.02
     assert (output_dir / "signals.csv").exists()
     assert (output_dir / "daily.csv").exists()
     assert (output_dir / "summary.json").exists()

@@ -2,9 +2,9 @@
 
 ## Objectif
 
-Le modele prédit si la valeur augmentera de plus de 3 % au prochain jour de bourse pour chaque ticker :
+Le modele prédit si la valeur augmentera de plus de 1,75 % au prochain jour de bourse pour chaque ticker :
 
-- cible de classification `1` si `Close(t+1) / Close(t) - 1 > 0,03` ;
+- cible de classification `1` si `Close(t+1) / Close(t) - 1 > 0,0175` ;
 - cible de régression `next_return = Close(t+1) / Close(t) - 1` ;
 - cible `0` pour la classification sinon ;
 - la derniere ligne de chaque ticker est exclue de l'entrainement car sa cible est inconnue.
@@ -89,17 +89,17 @@ La commande `train` évalue chaque candidat sur les memes folds chronologiques, 
 2. en cas d'égalité, le `balanced_accuracy` le plus élevé ;
 3. puis la couverture, la perte logarithmique et l'erreur quadratique de régression.
 
-L'artefact contient le classificateur et le régresseur sélectionnés, les metriques de tous les candidats, l'horizon et le rendement cible. Le seuil de decision est fixé a 0,75 par defaut et la cible de rendement a 0,03. La probabilite doit etre strictement superieure au seuil.
+L'artefact contient le classificateur et le régresseur sélectionnés, les metriques de tous les candidats, l'horizon et le rendement cible. Le seuil de decision est fixé a 0,70 par defaut et la cible de rendement a 0,0175. La probabilite doit etre strictement superieure au seuil.
 
-## Regle de decision a 75 %
+## Regle de decision a 70 %
 
-Avec le seuil par defaut `0,75` et la cible `0,03` :
+Avec le seuil par defaut `0,70` et la cible `0,0175` :
 
-- `expected_return > 0,03` **et** `probability_up > 0,75` produit `hausse` ;
+- `expected_return > 0,0175` **et** `probability_up > 0,70` produit `hausse` ;
 - si une seule condition est remplie, ou si aucune ne l'est, le signal est `neutre` ;
 - aucun signal `baisse` n'est genere et aucune position courte n'est prise.
 
-`probability_up` est la probabilité estimée que le rendement futur dépasse la cible de 3 % ; `expected_return` est la prédiction du régresseur du rendement futur lui-même. Les deux conditions sont donc vérifiées séparément.
+`probability_up` est la probabilité estimée que le rendement futur dépasse la cible de 1,75 % ; `expected_return` est la prédiction du régresseur du rendement futur lui-même. Les deux conditions sont donc vérifiées séparément.
 
 ## Mise à jour des données
 
@@ -118,7 +118,7 @@ Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fo
 - Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
 - Aucun signal `baisse` n'est genere ; meme en mode `long-short`, seules les positions longues sont prises.
 - Les positions sont entrees au close de la date du signal et conservees pendant une seance par defaut.
-- Une sortie automatique a lieu des que le gain atteint **+2 %** (`take_profit`), au prochain jour de bourse ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes.
+- Une sortie automatique a lieu des que le gain atteint **+1,5 %** (`take_profit`) ou que la perte atteint **-2 %** (`stop_loss`), au prochain jour de bourse ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes ; le stop loss fixe de -2 % est combiné à cette barriere.
 - Les frais et le slippage sont inclus, avec une taille maximale de 20 % par position et 60 % investi par defaut.
 - Le benchmark est un portefeuille a poids egal reequilibre chaque jour.
 
@@ -140,6 +140,6 @@ Les parts fractionnaires sont autorisées. Le benchmark est un buy-and-hold à p
 
 ## Limites
 
-Un seuil de probabilite de 75 % ne garantit pas une exactitude de 75 %, et un rendement estimé supérieur à 3 % ne garantit pas un gain réel de 3 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites et les rendements estimés peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signaux confiants.
+Un seuil de probabilite de 70 % ne garantit pas une exactitude de 70 %, et un rendement estimé supérieur à 1,75 % ne garantit pas un gain réel de 1,75 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites et les rendements estimés peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signaux confiants.
 
 Le modele ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.

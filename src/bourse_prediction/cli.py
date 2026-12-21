@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from bourse_prediction.backtest import (
+    DEFAULT_STOP_LOSS_RETURN,
     DEFAULT_TAKE_PROFIT_RETURN,
     run_backtest,
     save_backtest,
@@ -67,7 +68,7 @@ def _add_target_return_argument(parser: argparse.ArgumentParser) -> None:
         "--target-return",
         type=float,
         default=DEFAULT_TARGET_RETURN,
-        help="Rendement minimal vise pour le signal hausse (0,03 = 3 %)",
+        help="Rendement minimal vise pour le signal hausse (0,0175 = 1,75 %)",
     )
 
 
@@ -94,8 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bourse-prediction",
         description=(
-            "Prediction d'une hausse de plus de 3 % au lendemain avec rendement estime "
-            "superieur a 3 % et probabilite strictement superieure a 75 %"
+            "Prediction d'une hausse de plus de 1,75 % au lendemain avec rendement estime "
+            "superieur a 1,75 % et probabilite strictement superieure a 70 %"
         ),
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -166,7 +167,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--take-profit",
         type=float,
         default=DEFAULT_TAKE_PROFIT_RETURN,
-        help="Gain de prise de profit (0,02 = 2 % ; 0 desactive)",
+        help="Gain de prise de profit (0,015 = 1,5 % ; 0 desactive)",
+    )
+    backtest_parser.add_argument(
+        "--stop-loss",
+        type=float,
+        default=DEFAULT_STOP_LOSS_RETURN,
+        help="Perte maximale avant vente (0,02 = 2 % ; 0 desactive)",
     )
     backtest_parser.add_argument("--fees", type=float, default=0.001)
     backtest_parser.add_argument("--slippage", type=float, default=0.001)
@@ -424,6 +431,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_position_fraction=args.max_position,
                 max_invested_fraction=args.max_invested,
                 take_profit_return=args.take_profit,
+                stop_loss_return=args.stop_loss,
                 return_trades=True,
             )
             save_backtest(args.output_dir, predictions, daily, summary, trades=trades)

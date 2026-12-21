@@ -35,7 +35,7 @@ from bourse_prediction.features import (
     add_technical_features,
 )
 
-DEFAULT_CONFIDENCE_THRESHOLD = 0.75
+DEFAULT_CONFIDENCE_THRESHOLD = 0.70
 
 
 def _build_logistic_regression() -> LogisticRegression:
@@ -773,7 +773,7 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
         or artifact.get("strict_probability") is not True
     ):
         raise ValueError(
-            "Ce modele doit etre reentraîne avec un horizon d'une seance, une cible de +3 % "
+            "Ce modele doit etre reentraîne avec un horizon d'une seance, une cible de +1,75 % "
             "et une probabilite strictement superieure au seuil."
         )
     feature_columns = list(artifact["feature_columns"])

@@ -30,9 +30,9 @@ def test_train_predict_and_save_model(market_data, tmp_path):
     artifact = train_model(market_data, n_splits=3)
     assert artifact["metrics"]["rows"] > 0
     assert artifact["horizon_sessions"] == 1
-    assert artifact["target_return"] == 0.03
+    assert artifact["target_return"] == 0.0175
     assert artifact["strict_probability"] is True
-    assert artifact["threshold"] == 0.75
+    assert artifact["threshold"] == 0.70
     assert artifact["regressor"] is not None
     assert artifact["regression_model_name"] == "ridge"
     assert artifact["regression_metrics"]["rows"] > 0
@@ -50,9 +50,9 @@ def test_train_predict_and_save_model(market_data, tmp_path):
         1,
     )
     confident = predictions[predictions["signal"] != "neutre"]
-    assert (confident["confidence"] > 0.75).all()
-    assert (confident["probability_hausse"] > 0.75).all()
-    assert (confident["expected_return"] > 0.03).all()
+    assert (confident["confidence"] > 0.70).all()
+    assert (confident["probability_hausse"] > 0.70).all()
+    assert (confident["expected_return"] > 0.0175).all()
     assert "expected_return" in predictions.columns
 
     model_path = tmp_path / "model.joblib"
@@ -100,11 +100,11 @@ def test_additional_classifiers_and_regressors_are_registered():
     )
 
 
-def test_signals_are_long_only_strictly_above_75_percent():
+def test_signals_are_long_only_strictly_above_70_percent():
     from bourse_prediction.model import signals_from_probabilities
 
     signals, _ = signals_from_probabilities(
-        np.array([0.80, 0.20, 0.75, 0.74]), threshold=0.75
+        np.array([0.80, 0.20, 0.70, 0.69]), threshold=0.70
     )
     assert signals.tolist() == ["hausse", "neutre", "neutre", "neutre"]
 
@@ -113,10 +113,10 @@ def test_signals_require_expected_return_and_probability():
     from bourse_prediction.model import signals_from_probabilities
 
     signals, _ = signals_from_probabilities(
-        np.array([0.80, 0.80, 0.75, 0.76]),
-        threshold=0.75,
-        expected_return=np.array([0.04, 0.03, 0.04, 0.04]),
-        target_return=0.03,
+        np.array([0.80, 0.80, 0.70, 0.71]),
+        threshold=0.70,
+        expected_return=np.array([0.02, 0.0175, 0.02, 0.02]),
+        target_return=0.0175,
     )
     assert signals.tolist() == ["hausse", "neutre", "neutre", "hausse"]
 
