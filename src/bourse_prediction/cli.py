@@ -96,6 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     update_parser = subparsers.add_parser("update", help="Actualise un CSV de donnees boursieres")
     update_parser.add_argument("--data", required=True, help="Chemin du CSV a actualiser")
     update_parser.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    update_parser.add_argument("--universe", choices=list(UNIVERSES), help="Univers d'ETF prédéfini")
     update_parser.add_argument("--ticker", help="Ticker associe a un CSV sans colonne ticker")
     update_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
 
@@ -178,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "update":
         path = Path(args.data)
-        tickers = args.tickers
+        tickers = resolve_tickers(args.tickers, args.universe)
         if tickers is None:
             if not path.exists():
                 parser.error("--tickers est requis si le CSV n'existe pas")

@@ -45,6 +45,19 @@ Le bouton **« Mettre à jour les données et réentraîner le modèle »** tél
 
 ![Aperçu de l'interface Streamlit](docs/interface-preview.png)
 
+## Interface backend
+
+Le tableau de bord backend utilise des onglets et des formulaires modifiables pour couvrir les fonctions principales :
+
+- **Entraîner** : source de données, période, modèles, folds, seuil et actualités ;
+- **Prédiction** : modèle, source, période et sortie CSV ;
+- **Backtest IA** : capital, mode, seuil, folds, modèles et actualités ;
+- **Backtest tendance** : capital, risque, limites de position, ATR, frais, slippage et liquidité ;
+- **Données** : actualisation du CSV financier ;
+- **Actualités** : collecte quotidienne des articles.
+
+Chaque formulaire appelle la commande CLI correspondante et affiche le résultat JSON ou le tableau de prédiction.
+
 ## Mise à jour quotidienne des données
 
 Actualisez un CSV avec les dernières données disponibles :
