@@ -10,7 +10,7 @@ from bourse_prediction.cli import main as cli_main
 from bourse_prediction.daily import get_daily_bets
 from bourse_prediction.model import MODEL_NAMES
 from bourse_prediction.news import load_news_csv
-from bourse_prediction.universes import UNIVERSES, UNIVERSE_LABELS, resolve_tickers
+from bourse_prediction.universes import DEFAULT_UNIVERSE, UNIVERSES, UNIVERSE_LABELS, resolve_tickers
 from bourse_prediction.update import update_model
 
 st.set_page_config(page_title="Bourse Prediction", page_icon="📈")
@@ -22,25 +22,18 @@ model_path = st.text_input(
     value="artifacts/model.joblib",
     help="Entraînez le modèle avec le même univers que celui sélectionné.",
 )
-tickers_text = st.text_input(
-    "Tickers à analyser (séparés par des virgules, optionnel)",
-    value="",
-    help="Si vide, les tickers du modèle sont utilisés.",
-)
 news_path = st.text_input("Chemin des actualités CSV", value="data/news.csv")
 universe = st.selectbox(
-    "Univers d'ETF prédéfini (optionnel)",
-    options=[""] + list(UNIVERSES),
-    format_func=lambda value: UNIVERSE_LABELS.get(value, "Ticker libre"),
-    help="Si sélectionné, cet univers remplace les tickers saisis.",
+    "Univers d'ETF prédéfini",
+    options=list(UNIVERSES),
+    index=list(UNIVERSES).index(DEFAULT_UNIVERSE),
+    format_func=lambda value: UNIVERSE_LABELS.get(value, value),
 )
 include_news = st.checkbox("Inclure l'actualité dans la mise à jour", value=True)
 
 
 def selected_tickers():
-    if universe:
-        return resolve_tickers(universe=universe)
-    return [ticker.strip() for ticker in tickers_text.split(",") if ticker.strip()] or None
+    return resolve_tickers(universe=universe)
 
 
 def run_cli(args):
@@ -63,16 +56,17 @@ def show_json_output(output):
 def source_args(key):
     source = st.radio(
         "Source de données",
-        ["Tickers", "Univers", "CSV"],
+        ["Univers", "CSV"],
         key=f"{key}_source",
         horizontal=True,
     )
-    if source == "Tickers":
-        value = st.text_input("Tickers (séparés par des virgules)", key=f"{key}_tickers")
-        tickers = [ticker.strip() for ticker in value.split(",") if ticker.strip()]
-        return ["--tickers", *tickers]
     if source == "Univers":
-        value = st.selectbox("Univers", list(UNIVERSES), key=f"{key}_universe")
+        value = st.selectbox(
+            "Univers",
+            list(UNIVERSES),
+            index=list(UNIVERSES).index(DEFAULT_UNIVERSE),
+            key=f"{key}_universe",
+        )
         return ["--universe", value]
     path = st.text_input("Chemin du CSV", key=f"{key}_csv")
     ticker = st.text_input("Ticker par défaut (optionnel)", key=f"{key}_ticker")
@@ -263,18 +257,19 @@ with backend_tabs[3]:
 with backend_tabs[4]:
     with st.form("data_form"):
         data_path = st.text_input("CSV financier", value="data/market_data.csv", key="data_path")
-        data_tickers = st.text_input("Tickers (optionnel)", key="data_tickers")
-        data_universe = st.selectbox("Univers (optionnel)", [""] + list(UNIVERSES), key="data_universe")
+        data_universe = st.selectbox(
+            "Univers",
+            list(UNIVERSES),
+            index=list(UNIVERSES).index(DEFAULT_UNIVERSE),
+            key="data_universe",
+        )
         data_ticker = st.text_input("Ticker par défaut (optionnel)", key="data_ticker")
         data_end = st.text_input("Date de fin (optionnelle)", key="data_end")
         submitted = st.form_submit_button("Actualiser les données financières")
     if submitted:
         try:
             args = ["update", "--data", data_path]
-            if data_tickers:
-                args += ["--tickers", *[ticker.strip() for ticker in data_tickers.split(",") if ticker.strip()]]
-            elif data_universe:
-                args += ["--universe", data_universe]
+            args += ["--universe", data_universe]
             if data_ticker:
                 args += ["--ticker", data_ticker]
             if data_end:
@@ -288,16 +283,17 @@ with backend_tabs[4]:
 with backend_tabs[5]:
     with st.form("news_form"):
         news_csv = st.text_input("CSV d'actualités", value="data/news.csv", key="news_csv")
-        news_tickers = st.text_input("Tickers (optionnel)", key="news_tickers")
-        news_universe = st.selectbox("Univers (optionnel)", [""] + list(UNIVERSES), key="news_universe")
+        news_universe = st.selectbox(
+            "Univers",
+            list(UNIVERSES),
+            index=list(UNIVERSES).index(DEFAULT_UNIVERSE),
+            key="news_universe",
+        )
         submitted = st.form_submit_button("Actualiser les actualités")
     if submitted:
         try:
             args = ["news-update", "--data", news_csv]
-            if news_tickers:
-                args += ["--tickers", *[ticker.strip() for ticker in news_tickers.split(",") if ticker.strip()]]
-            elif news_universe:
-                args += ["--universe", news_universe]
+            args += ["--universe", news_universe]
             with st.spinner("Collecte des actualités en cours..."):
                 output_text = run_cli(args)
             show_json_output(output_text)

@@ -31,12 +31,12 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers ou un univers prédéfini. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `all`, qui regroupe tous les tickers connus du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
 
 Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
 
 ```bash
-bourse-prediction train --universe extended --output artifacts/model.joblib
+bourse-prediction train --universe all --output artifacts/model.joblib
 ```
 
 Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
@@ -85,7 +85,8 @@ Plusieurs univers sont disponibles avec `--universe` :
 - `core` : SPY, QQQ, DIA, IWM, VTI ;
 - `global` : SPY, QQQ, VTI, VEA, VWO ;
 - `sectors` : XLK, XLF, XLE, XLV, XLI ;
-- `extended` : les 12 ETF combinant indices, marché total, international et secteurs.
+- `extended` : les 12 ETF combinant indices, marché total, international et secteurs ;
+- `all` : tous les tickers connus du projet, utilisés par défaut dans l’application.
 
 Exemple de backtest avec l'univers élargi :
 

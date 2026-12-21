@@ -1,7 +1,16 @@
 import pytest
 
 from bourse_prediction.cli import build_parser
-from bourse_prediction.universes import UNIVERSES, get_universe, resolve_tickers
+from bourse_prediction.universes import DEFAULT_UNIVERSE, UNIVERSES, get_universe, resolve_tickers
+
+
+def test_default_universe_contains_all_known_tickers():
+    assert DEFAULT_UNIVERSE == "all"
+    expected = {"AAPL", "MSFT"}
+    for name, tickers in UNIVERSES.items():
+        if name != "all":
+            expected.update(tickers)
+    assert set(UNIVERSES["all"]) == expected
 
 
 def test_universes_have_unique_tickers():

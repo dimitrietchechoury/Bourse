@@ -17,12 +17,19 @@ UNIVERSES = {
         "XLI",
     ],
 }
-DEFAULT_UNIVERSE = "extended"
+
+all_tickers = {"AAPL", "MSFT"}
+for universe in UNIVERSES.values():
+    all_tickers.update(universe)
+UNIVERSES["all"] = sorted(all_tickers)
+
+DEFAULT_UNIVERSE = "all"
 UNIVERSE_LABELS = {
     "core": "Cœur US : S&P 500, Nasdaq-100, Dow Jones, small caps et marché total",
     "global": "Monde : États-Unis développé et marchés émergents",
     "sectors": "Secteurs : technologie, finance, énergie, santé et industrie",
     "extended": "Univers élargi combinant indices, marché total, international et secteurs",
+    "all": "Tous les tickers connus du projet",
 }
 
 

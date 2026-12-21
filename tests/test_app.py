@@ -13,6 +13,14 @@ def test_app_displays_daily_signals_button():
     assert "Mettre à jour les données et réentraîner le modèle" in labels
 
 
+def test_app_has_no_manual_ticker_input():
+    app = AppTest.from_file(APP_PATH).run()
+    assert not app.exception
+    labels = [item.label for item in app.text_input]
+    assert not any("Tickers à analyser" in label for label in labels)
+    assert not any("Tickers (séparés" in label for label in labels)
+
+
 def test_app_displays_backend_sections():
     app = AppTest.from_file(APP_PATH).run()
     assert not app.exception
