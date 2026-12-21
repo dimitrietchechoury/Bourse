@@ -184,11 +184,20 @@ def _load_csv_data(
     refresh: bool,
     start: str | None = None,
     end: str | None = None,
+    skip_missing: bool = False,
 ):
     data = load_csv(path, default_ticker=default_ticker)
     if refresh:
         tickers = data["ticker"].unique().tolist()
-        if end is None:
+        if skip_missing:
+            data = update_csv(
+                path,
+                tickers,
+                end=end,
+                default_ticker=default_ticker,
+                skip_missing=True,
+            )
+        elif end is None:
             data = update_csv(path, tickers, default_ticker=default_ticker)
         else:
             data = update_csv(path, tickers, end=end, default_ticker=default_ticker)
@@ -239,7 +248,16 @@ def main(argv: list[str] | None = None) -> int:
             if not path.exists():
                 parser.error("--tickers est requis si le CSV n'existe pas")
             tickers = load_csv(path, default_ticker=args.ticker)["ticker"].unique().tolist()
-        updated = update_csv(path, tickers, end=args.end, default_ticker=args.ticker)
+        if args.universe == "global_liquid":
+            updated = update_csv(
+                path,
+                tickers,
+                end=args.end,
+                default_ticker=args.ticker,
+                skip_missing=True,
+            )
+        else:
+            updated = update_csv(path, tickers, end=args.end, default_ticker=args.ticker)
         print(
             json.dumps(
                 {
@@ -263,12 +281,14 @@ def main(argv: list[str] | None = None) -> int:
                 args.refresh,
                 start=training_start,
                 end=args.end,
+                skip_missing=args.universe == "global_liquid",
             )
         else:
             data = download_market_data(
                 resolve_tickers(args.tickers, args.universe),
                 start=training_start,
                 end=args.end,
+                skip_missing=args.universe == "global_liquid",
             )
         news_path = args.news_data or (None if args.data else "data/news.csv")
         news_data = _load_news_data(
@@ -316,15 +336,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "backtest":
+        backtest_start = args.start or (
+            default_training_start() if args.universe == "global_liquid" else None
+        )
         if args.data:
             data = _load_csv_data(
-                args.data, args.ticker, args.refresh, start=args.start, end=args.end
+                args.data,
+                args.ticker,
+                args.refresh,
+                start=backtest_start,
+                end=args.end,
+                skip_missing=args.universe == "global_liquid",
             )
         else:
             data = download_market_data(
                 resolve_tickers(args.tickers, args.universe),
-                start=args.start,
+                start=backtest_start,
                 end=args.end,
+                skip_missing=args.universe == "global_liquid",
             )
 
         if args.strategy == "trend":
@@ -382,17 +411,30 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    prediction_start = args.start or (
+        default_training_start() if args.universe == "global_liquid" else None
+    )
     artifact = load_model(args.model)
     if args.data:
         default_ticker = args.ticker
         if default_ticker is None and len(artifact.get("tickers", [])) == 1:
             default_ticker = artifact["tickers"][0]
         data = _load_csv_data(
-            args.data, default_ticker, args.refresh, start=args.start, end=args.end
+            args.data,
+            default_ticker,
+            args.refresh,
+            start=prediction_start,
+            end=args.end,
+            skip_missing=args.universe == "global_liquid",
         )
     else:
         tickers = resolve_tickers(args.tickers, args.universe) or artifact.get("tickers") or []
-        data = download_market_data(tickers, start=args.start, end=args.end)
+        data = download_market_data(
+            tickers,
+            start=prediction_start,
+            end=args.end,
+            skip_missing=args.universe == "global_liquid",
+        )
 
     if _artifact_needs_news(artifact) and not args.news_data:
         parser.error("Ce modèle utilise l'actualité ; fournissez --news-data")

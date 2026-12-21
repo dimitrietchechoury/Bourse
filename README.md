@@ -31,7 +31,7 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `all`, qui regroupe tous les tickers connus du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour la semaine »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique la date cible à 5 séances. Si aucun signal ne l'atteint, un message l'indique. Les ventes automatiques sont simulées dans le portefeuille virtuel ; aucun ordre réel n'est placé.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `global_liquid`, qui regroupe 437 actions et ETF liquides validés sur plusieurs places mondiales. L’univers `all` conserve les 14 tickers initiaux du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour la semaine »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique la date cible à 5 séances. Si aucun signal ne l'atteint, un message l'indique. Les ventes automatiques sont simulées dans le portefeuille virtuel ; aucun ordre réel n'est placé.
 
 Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
 
@@ -88,7 +88,10 @@ Plusieurs univers sont disponibles avec `--universe` :
 - `global` : SPY, QQQ, VTI, VEA, VWO ;
 - `sectors` : XLK, XLF, XLE, XLV, XLI ;
 - `extended` : les 12 ETF combinant indices, marché total, international et secteurs ;
-- `all` : tous les tickers connus du projet, utilisés par défaut dans l’application.
+- `all` : les 14 tickers initiaux du projet ;
+- `global_liquid` : 437 actions et ETF liquides validés sur plusieurs places mondiales, utilisé par défaut dans l’application.
+
+L’univers `global_liquid` est un ensemble figé construit à partir d'une [base publique de références mondiales](https://github.com/adanos-software/free-ticker-database) et de filtres de prix, de volume et de valeur échangée. Il ne prétend pas couvrir exhaustivement tous les titres cotés dans le monde. Les tickers sans données disponibles sont ignorés lors du téléchargement et signalés dans les attributs du DataFrame.
 
 Exemple de backtest avec l'univers élargi :
 

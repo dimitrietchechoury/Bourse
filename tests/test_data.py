@@ -116,3 +116,58 @@ def test_update_csv_merges_and_writes_latest_data(tmp_path, monkeypatch):
     assert len(updated) == 3
     assert len(load_csv(path)) == 3
     assert updated["Date"].max() == pd.Timestamp("2024-01-04")
+
+
+def test_download_market_data_skips_missing_tickers(monkeypatch):
+    import yfinance as yf
+
+    class FakeTicker:
+        def __init__(self, ticker):
+            self.ticker = ticker
+
+        def history(self, **options):
+            if self.ticker == "BAD":
+                return pd.DataFrame()
+            index = pd.DatetimeIndex(["2024-01-02"], name="Date")
+            return pd.DataFrame(
+                {
+                    "Open": [10],
+                    "High": [12],
+                    "Low": [9],
+                    "Close": [11],
+                    "Volume": [1000],
+                },
+                index=index,
+            )
+
+    monkeypatch.setattr(yf, "Ticker", FakeTicker)
+    data = download_market_data(["AAA", "BAD"], skip_missing=True)
+    assert data["ticker"].unique().tolist() == ["AAA"]
+    assert data.attrs["skipped_tickers"] == ["BAD"]
+    with pytest.raises(ValueError):
+        download_market_data(["BAD"])
+
+
+def test_download_market_data_batches_and_skips_missing(monkeypatch):
+    import yfinance as yf
+
+    symbols = [f"T{index}" for index in range(21)]
+    dates = pd.DatetimeIndex(["2024-01-02", "2024-01-03"], name="Date")
+    fields = ["Open", "High", "Low", "Close", "Volume"]
+    columns = pd.MultiIndex.from_product([symbols, fields])
+    data = pd.DataFrame(0.0, index=dates, columns=columns)
+    values = {"Open": 10, "High": 12, "Low": 9, "Close": 11, "Volume": 1000}
+    for symbol in symbols:
+        for field, value in values.items():
+            data[(symbol, field)] = value
+    for field in fields:
+        data[("T20", field)] = float("nan")
+
+    def fake_download(batch, **kwargs):
+        assert batch == symbols
+        return data
+
+    monkeypatch.setattr(yf, "download", fake_download)
+    result = download_market_data(symbols, skip_missing=True)
+    assert result["ticker"].nunique() == 20
+    assert result.attrs["skipped_tickers"] == ["T20"]

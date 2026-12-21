@@ -37,7 +37,7 @@ include_general_news = st.checkbox(
     value=True,
 )
 st.caption(
-    "Entraînement par défaut : 24 features techniques, actualité, cinq dernières années et horizon d'une semaine (5 séances)."
+    "Entraînement par défaut : 24 features techniques, actualité, cinq dernières années, horizon d'une semaine (5 séances) et univers mondial liquide de 437 titres."
 )
 
 
@@ -141,7 +141,12 @@ if st.button("Afficher les valeurs à surveiller pour la semaine", type="primary
             if news_path and Path(news_path).exists()
             else None
         )
-        bets = get_daily_bets(model_path, tickers=selected_tickers(), news_data=news_data)
+        bets = get_daily_bets(
+            model_path,
+            tickers=selected_tickers(),
+            news_data=news_data,
+            skip_missing=universe == "global_liquid",
+        )
         if bets.empty:
             st.info("Aucune valeur avec un signal de confiance d'au moins 65 % pour la prochaine séance.")
         else:
@@ -165,6 +170,7 @@ if st.button("Mettre à jour les données et réentraîner le modèle"):
                 news_path=news_path if include_news else None,
                 include_news=include_news,
                 include_general_news=include_general_news,
+                skip_missing=universe == "global_liquid",
             )
         st.success(f"Modèle mis à jour : {artifact['model_name']}")
         st.write(f"Exactitude de validation : {artifact['metrics']['accuracy']:.1%}")

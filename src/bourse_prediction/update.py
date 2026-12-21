@@ -24,6 +24,7 @@ def update_model(
     n_splits: int = 5,
     model_names: list[str] | None = None,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    skip_missing: bool = False,
 ) -> dict:
     if tickers is None:
         if Path(model_path).exists():
@@ -32,7 +33,12 @@ def update_model(
             tickers = get_universe(DEFAULT_UNIVERSE)
 
     training_start = start or default_training_start()
-    data = download_market_data(tickers, start=training_start, end=end)
+    if skip_missing:
+        data = download_market_data(
+            tickers, start=training_start, end=end, skip_missing=True
+        )
+    else:
+        data = download_market_data(tickers, start=training_start, end=end)
     if include_news and news_path:
         update_news_csv(
             news_path, tickers, include_general=include_general_news

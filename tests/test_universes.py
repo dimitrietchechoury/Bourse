@@ -4,11 +4,15 @@ from bourse_prediction.cli import build_parser
 from bourse_prediction.universes import DEFAULT_UNIVERSE, UNIVERSES, get_universe, resolve_tickers
 
 
-def test_default_universe_contains_all_known_tickers():
-    assert DEFAULT_UNIVERSE == "all"
+def test_default_universe_is_global_liquid():
+    assert DEFAULT_UNIVERSE == "global_liquid"
+    assert len(UNIVERSES[DEFAULT_UNIVERSE]) == 437
+    assert {"AAPL", "ASML.AS", "7203.T", "0700.HK"}.issubset(
+        UNIVERSES[DEFAULT_UNIVERSE]
+    )
     expected = {"AAPL", "MSFT"}
     for name, tickers in UNIVERSES.items():
-        if name != "all":
+        if name not in {"all", "global_liquid"}:
             expected.update(tickers)
     assert set(UNIVERSES["all"]) == expected
 

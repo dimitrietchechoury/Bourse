@@ -35,9 +35,12 @@ Les univers prédéfinis sont :
 - `global` : SPY, QQQ, VTI, VEA, VWO ;
 - `sectors` : XLK, XLF, XLE, XLV, XLI ;
 - `extended` : SPY, QQQ, DIA, IWM, VTI, VEA, VWO, XLK, XLF, XLE, XLV, XLI ;
-- `all` : tous les tickers connus du projet, utilisé par défaut.
+- `all` : les 14 tickers initiaux du projet ;
+- `global_liquid` : 437 actions et ETF liquides validés sur plusieurs places mondiales, utilisé par défaut.
 
 Ces ETF répliquent des indices boursiers ; ils ne sont pas les indices eux-mêmes. L'univers `extended` augmente le nombre de positions possibles, mais la corrélation entre ETF, les frais et le drawdown doivent être examinés dans le backtest. Un univers plus large ne garantit pas un rendement supérieur.
+
+L'univers `global_liquid` est un ensemble figé de 437 titres construit avec des filtres de liquidité. Il ne couvre pas exhaustivement tous les titres cotés dans le monde et les tickers sans données disponibles sont ignorés lors du téléchargement.
 
 ## Actualités et sentiment
 
