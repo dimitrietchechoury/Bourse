@@ -13,6 +13,21 @@ def test_app_displays_daily_signals_button():
     assert "Mettre à jour les données et réentraîner le modèle" in labels
 
 
+def test_app_displays_backend_sections():
+    app = AppTest.from_file(APP_PATH).run()
+    assert not app.exception
+    labels = [button.label for button in app.button]
+    for label in [
+        "Entraîner",
+        "Prédire",
+        "Lancer le backtest IA",
+        "Lancer le backtest tendance",
+        "Actualiser les données financières",
+        "Actualiser les actualités",
+    ]:
+        assert label in labels
+
+
 def test_app_update_button(monkeypatch):
     from bourse_prediction import update as update_module
 

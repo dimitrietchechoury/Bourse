@@ -1,8 +1,14 @@
+import io
+import json
+from contextlib import redirect_stdout
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
+from bourse_prediction.cli import main as cli_main
 from bourse_prediction.daily import get_daily_bets
+from bourse_prediction.model import MODEL_NAMES
 from bourse_prediction.news import load_news_csv
 from bourse_prediction.universes import UNIVERSES, UNIVERSE_LABELS, resolve_tickers
 from bourse_prediction.update import update_model
@@ -35,6 +41,79 @@ def selected_tickers():
     if universe:
         return resolve_tickers(universe=universe)
     return [ticker.strip() for ticker in tickers_text.split(",") if ticker.strip()] or None
+
+
+def run_cli(args):
+    buffer = io.StringIO()
+    try:
+        with redirect_stdout(buffer):
+            cli_main(args)
+    except SystemExit as exc:
+        raise ValueError(f"Commande invalide (code {exc.code})") from exc
+    return buffer.getvalue()
+
+
+def show_json_output(output):
+    try:
+        st.json(json.loads(output))
+    except json.JSONDecodeError:
+        st.code(output)
+
+
+def source_args(key):
+    source = st.radio(
+        "Source de données",
+        ["Tickers", "Univers", "CSV"],
+        key=f"{key}_source",
+        horizontal=True,
+    )
+    if source == "Tickers":
+        value = st.text_input("Tickers (séparés par des virgules)", key=f"{key}_tickers")
+        tickers = [ticker.strip() for ticker in value.split(",") if ticker.strip()]
+        return ["--tickers", *tickers]
+    if source == "Univers":
+        value = st.selectbox("Univers", list(UNIVERSES), key=f"{key}_universe")
+        return ["--universe", value]
+    path = st.text_input("Chemin du CSV", key=f"{key}_csv")
+    ticker = st.text_input("Ticker par défaut (optionnel)", key=f"{key}_ticker")
+    args = ["--data", path]
+    if ticker:
+        args += ["--ticker", ticker]
+    return args
+
+
+def common_args(key):
+    start = st.text_input("Date de début (optionnelle)", key=f"{key}_start")
+    end = st.text_input("Date de fin (optionnelle)", key=f"{key}_end")
+    args = []
+    if start:
+        args += ["--start", start]
+    if end:
+        args += ["--end", end]
+    return args
+
+
+def refresh_args(key):
+    value = st.checkbox(
+        "Actualiser les données financières",
+        value=True,
+        key=f"{key}_refresh",
+    )
+    return ["--refresh" if value else "--no-refresh"]
+
+
+def news_args(key):
+    path = st.text_input(
+        "Chemin des actualités CSV",
+        value="data/news.csv",
+        key=f"{key}_news",
+    )
+    refresh = st.checkbox(
+        "Actualiser les actualités",
+        value=True,
+        key=f"{key}_news_refresh",
+    )
+    return ["--news-data", path, "--news-refresh" if refresh else "--no-news-refresh"]
 
 
 if st.button("Afficher les valeurs à surveiller pour demain", type="primary"):
@@ -72,5 +151,157 @@ if st.button("Mettre à jour les données et réentraîner le modèle"):
         st.write(f"Exactitude de validation : {artifact['metrics']['accuracy']:.1%}")
     except Exception as exc:
         st.error(f"Impossible de mettre à jour le modèle : {exc}")
+
+st.divider()
+st.subheader("Interface backend")
+backend_tabs = st.tabs(
+    ["Entraîner", "Prédiction", "Backtest IA", "Backtest tendance", "Données", "Actualités"]
+)
+
+with backend_tabs[0]:
+    with st.form("train_form"):
+        args = ["train"] + source_args("train") + common_args("train")
+        output = st.text_input("Modèle de sortie", value="artifacts/model.joblib", key="train_output")
+        threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=0.65, step=0.05, key="train_threshold")
+        folds = st.number_input("Nombre de folds", min_value=2, value=5, step=1, key="train_folds")
+        models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="train_models")
+        args += ["--output", output, "--threshold", str(threshold), "--folds", str(folds), "--models", *models]
+        args += refresh_args("train") + news_args("train")
+        submitted = st.form_submit_button("Entraîner")
+    if submitted:
+        try:
+            with st.spinner("Entraînement en cours..."):
+                output_text = run_cli(args)
+            show_json_output(output_text)
+        except Exception as exc:
+            st.error(f"Erreur d'entraînement : {exc}")
+
+with backend_tabs[1]:
+    with st.form("predict_form"):
+        args = ["predict"] + source_args("predict") + common_args("predict")
+        predict_model = st.text_input("Modèle joblib", value=model_path, key="predict_model")
+        predict_output = st.text_input("CSV de sortie (optionnel)", key="predict_output")
+        args += ["--model", predict_model]
+        if predict_output:
+            args += ["--output", predict_output]
+        args += refresh_args("predict") + news_args("predict")
+        submitted = st.form_submit_button("Prédire")
+    if submitted:
+        try:
+            with st.spinner("Prédiction en cours..."):
+                output_text = run_cli(args)
+            if predict_output:
+                frame = pd.read_csv(predict_output)
+            else:
+                frame = pd.read_csv(io.StringIO(output_text))
+            st.dataframe(frame, width="stretch", hide_index=True)
+        except Exception as exc:
+            st.error(f"Erreur de prédiction : {exc}")
+
+with backend_tabs[2]:
+    with st.form("backtest_ml_form"):
+        args = ["backtest", "--strategy", "ml"] + source_args("backtest_ml") + common_args("backtest_ml")
+        output_dir = st.text_input("Dossier de sortie", value="artifacts/backtest", key="backtest_ml_output")
+        capital = st.number_input("Capital virtuel", min_value=1.0, value=1000.0, step=100.0, key="backtest_ml_capital")
+        mode = st.selectbox("Mode", ["long", "long-short"], key="backtest_ml_mode")
+        threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=0.65, step=0.05, key="backtest_ml_threshold")
+        folds = st.number_input("Nombre de folds", min_value=2, value=5, step=1, key="backtest_ml_folds")
+        models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="backtest_ml_models")
+        args += [
+            "--output-dir", output_dir,
+            "--capital", str(capital),
+            "--mode", mode,
+            "--threshold", str(threshold),
+            "--folds", str(folds),
+            "--models", *models,
+        ]
+        args += refresh_args("backtest_ml") + news_args("backtest_ml")
+        submitted = st.form_submit_button("Lancer le backtest IA")
+    if submitted:
+        try:
+            with st.spinner("Backtest en cours..."):
+                output_text = run_cli(args)
+            show_json_output(output_text)
+        except Exception as exc:
+            st.error(f"Erreur de backtest IA : {exc}")
+
+with backend_tabs[3]:
+    with st.form("backtest_trend_form"):
+        args = ["backtest", "--strategy", "trend", "--mode", "long"] + source_args("backtest_trend") + common_args("backtest_trend")
+        output_dir = st.text_input("Dossier de sortie", value="artifacts/backtest-trend", key="backtest_trend_output")
+        capital = st.number_input("Capital virtuel", min_value=1.0, value=1000.0, step=100.0, key="backtest_trend_capital")
+        risk = st.number_input("Risque par trade", min_value=0.001, max_value=1.0, value=0.005, step=0.001, key="backtest_trend_risk")
+        max_position = st.number_input("Maximum par position", min_value=0.01, max_value=1.0, value=0.20, step=0.01, key="backtest_trend_max_position")
+        max_invested = st.number_input("Maximum investi", min_value=0.01, max_value=1.0, value=0.60, step=0.01, key="backtest_trend_max_invested")
+        atr_multiple = st.number_input("Multiple ATR", min_value=0.1, value=2.0, step=0.1, key="backtest_trend_atr")
+        fees = st.number_input("Frais par exécution", min_value=0.0, value=0.001, step=0.001, key="backtest_trend_fees")
+        slippage = st.number_input("Slippage par exécution", min_value=0.0, value=0.001, step=0.001, key="backtest_trend_slippage")
+        min_price = st.number_input("Prix minimal", min_value=0.0, value=5.0, step=1.0, key="backtest_trend_min_price")
+        min_volume = st.number_input("Volume moyen minimal", min_value=0.0, value=20_000_000.0, step=1_000_000.0, key="backtest_trend_min_volume")
+        args += [
+            "--output-dir", output_dir,
+            "--capital", str(capital),
+            "--risk", str(risk),
+            "--max-position", str(max_position),
+            "--max-invested", str(max_invested),
+            "--atr-multiple", str(atr_multiple),
+            "--fees", str(fees),
+            "--slippage", str(slippage),
+            "--min-price", str(min_price),
+            "--min-dollar-volume", str(min_volume),
+        ]
+        args += refresh_args("backtest_trend")
+        submitted = st.form_submit_button("Lancer le backtest tendance")
+    if submitted:
+        try:
+            with st.spinner("Backtest tendance en cours..."):
+                output_text = run_cli(args)
+            show_json_output(output_text)
+        except Exception as exc:
+            st.error(f"Erreur de backtest tendance : {exc}")
+
+with backend_tabs[4]:
+    with st.form("data_form"):
+        data_path = st.text_input("CSV financier", value="data/market_data.csv", key="data_path")
+        data_tickers = st.text_input("Tickers (optionnel)", key="data_tickers")
+        data_universe = st.selectbox("Univers (optionnel)", [""] + list(UNIVERSES), key="data_universe")
+        data_ticker = st.text_input("Ticker par défaut (optionnel)", key="data_ticker")
+        data_end = st.text_input("Date de fin (optionnelle)", key="data_end")
+        submitted = st.form_submit_button("Actualiser les données financières")
+    if submitted:
+        try:
+            args = ["update", "--data", data_path]
+            if data_tickers:
+                args += ["--tickers", *[ticker.strip() for ticker in data_tickers.split(",") if ticker.strip()]]
+            elif data_universe:
+                args += ["--universe", data_universe]
+            if data_ticker:
+                args += ["--ticker", data_ticker]
+            if data_end:
+                args += ["--end", data_end]
+            with st.spinner("Actualisation en cours..."):
+                output_text = run_cli(args)
+            show_json_output(output_text)
+        except Exception as exc:
+            st.error(f"Erreur de mise à jour des données : {exc}")
+
+with backend_tabs[5]:
+    with st.form("news_form"):
+        news_csv = st.text_input("CSV d'actualités", value="data/news.csv", key="news_csv")
+        news_tickers = st.text_input("Tickers (optionnel)", key="news_tickers")
+        news_universe = st.selectbox("Univers (optionnel)", [""] + list(UNIVERSES), key="news_universe")
+        submitted = st.form_submit_button("Actualiser les actualités")
+    if submitted:
+        try:
+            args = ["news-update", "--data", news_csv]
+            if news_tickers:
+                args += ["--tickers", *[ticker.strip() for ticker in news_tickers.split(",") if ticker.strip()]]
+            elif news_universe:
+                args += ["--universe", news_universe]
+            with st.spinner("Collecte des actualités en cours..."):
+                output_text = run_cli(args)
+            show_json_output(output_text)
+        except Exception as exc:
+            st.error(f"Erreur de collecte des actualités : {exc}")
 
 st.caption("Les signaux sont indicatifs. Aucun ordre n'est placé automatiquement.")

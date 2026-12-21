@@ -23,3 +23,5 @@ def test_cli_accepts_universe():
     args = build_parser().parse_args(["backtest", "--universe", "core"])
     assert args.universe == "core"
     assert args.tickers is None
+    update_args = build_parser().parse_args(["update", "--data", "prices.csv", "--universe", "core"])
+    assert update_args.universe == "core"
