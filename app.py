@@ -4,6 +4,7 @@ import streamlit as st
 
 from bourse_prediction.daily import get_daily_bets
 from bourse_prediction.news import load_news_csv
+from bourse_prediction.universes import UNIVERSES, UNIVERSE_LABELS, resolve_tickers
 
 st.set_page_config(page_title="Bourse Prediction", page_icon="📈")
 st.title("Bourse Prediction")
@@ -16,10 +17,21 @@ tickers_text = st.text_input(
     help="Si vide, les tickers du modèle sont utilisés.",
 )
 news_path = st.text_input("Chemin des actualités CSV", value="data/news.csv")
+universe = st.selectbox(
+    "Univers d'ETF prédéfini (optionnel)",
+    options=[""] + list(UNIVERSES),
+    format_func=lambda value: UNIVERSE_LABELS.get(value, "Ticker libre"),
+    help="Si sélectionné, cet univers remplace les tickers saisis.",
+)
 
 if st.button("Afficher les valeurs boursières du jour", type="primary"):
     try:
-        tickers = [ticker.strip() for ticker in tickers_text.split(",") if ticker.strip()] or None
+        if universe:
+            tickers = resolve_tickers(universe=universe)
+        else:
+            tickers = [
+                ticker.strip() for ticker in tickers_text.split(",") if ticker.strip()
+            ] or None
         news_data = (
             load_news_csv(news_path)
             if news_path and Path(news_path).exists()

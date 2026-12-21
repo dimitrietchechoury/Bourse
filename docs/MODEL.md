@@ -24,6 +24,17 @@ Les features sont calculees par ticker avec des donnees disponibles a la date `t
 
 Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs infinies sont converties en valeurs manquantes.
 
+## Univers d'ETF
+
+Les univers prédéfinis sont :
+
+- `core` : SPY, QQQ, DIA, IWM, VTI ;
+- `global` : SPY, QQQ, VTI, VEA, VWO ;
+- `sectors` : XLK, XLF, XLE, XLV, XLI ;
+- `extended` : SPY, QQQ, DIA, IWM, VTI, VEA, VWO, XLK, XLF, XLE, XLV, XLI.
+
+Ces ETF répliquent des indices boursiers ; ils ne sont pas les indices eux-mêmes. L'univers `extended` augmente le nombre de positions possibles, mais la corrélation entre ETF, les frais et le drawdown doivent être examinés dans le backtest. Un univers plus large ne garantit pas un rendement supérieur.
+
 ## Actualités et sentiment
 
 La commande `news-update` collecte les articles `yfinance` et les stocke dans un CSV sans doublons. Six features sont ajoutées aux features techniques :

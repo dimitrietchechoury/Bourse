@@ -55,6 +55,27 @@ Pour actualiser le fichier chaque jour après la clôture, planifiez cette comma
 0 18 * * 1-5 cd /chemin/du/projet && .venv/bin/bourse-prediction update --data data/market_data.csv --tickers AAPL MSFT
 ```
 
+## Univers d'ETF prédéfinis
+
+Plusieurs univers sont disponibles avec `--universe` :
+
+- `core` : SPY, QQQ, DIA, IWM, VTI ;
+- `global` : SPY, QQQ, VTI, VEA, VWO ;
+- `sectors` : XLK, XLF, XLE, XLV, XLI ;
+- `extended` : les 12 ETF combinant indices, marché total, international et secteurs.
+
+Exemple de backtest avec l'univers élargi :
+
+```bash
+bourse-prediction backtest \
+  --universe extended \
+  --start 2025-01-01 \
+  --capital 1000 \
+  --output-dir artifacts/backtest-extended
+```
+
+L'option est disponible avec `train`, `predict`, `backtest`, `news-update` et dans l'interface Streamlit. Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes. Ajouter des positions peut diversifier le portefeuille, mais ne garantit pas un meilleur rendement et peut augmenter les frais, la corrélation et le drawdown.
+
 ## Actualités quotidiennes
 
 Collectez et stockez les actualités des tickers :

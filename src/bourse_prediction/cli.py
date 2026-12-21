@@ -23,6 +23,7 @@ from bourse_prediction.strategy import (
     save_trend_backtest,
     trend_backtest,
 )
+from bourse_prediction.universes import UNIVERSES, resolve_tickers
 
 
 def _add_news_arguments(parser: argparse.ArgumentParser) -> None:
@@ -60,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     train_source = train_parser.add_mutually_exclusive_group(required=True)
     train_source.add_argument("--data", help="Chemin d'un fichier CSV OHLCV")
     train_source.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    train_source.add_argument("--universe", choices=list(UNIVERSES), help="Univers d'ETF prédéfini")
     train_parser.add_argument("--ticker", help="Ticker associe a un CSV sans colonne ticker")
     train_parser.add_argument("--start", help="Date de debut YYYY-MM-DD")
     train_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
@@ -78,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     predict_source = predict_parser.add_mutually_exclusive_group()
     predict_source.add_argument("--data", help="Chemin d'un fichier CSV OHLCV")
     predict_source.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    predict_source.add_argument("--universe", choices=list(UNIVERSES), help="Univers d'ETF prédéfini")
     predict_parser.add_argument("--model", required=True, help="Chemin du modele joblib")
     predict_parser.add_argument("--ticker", help="Ticker associe a un CSV sans colonne ticker")
     predict_parser.add_argument("--start", help="Date de debut YYYY-MM-DD")
@@ -100,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     backtest_source = backtest_parser.add_mutually_exclusive_group(required=True)
     backtest_source.add_argument("--data", help="Chemin d'un fichier CSV OHLCV")
     backtest_source.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    backtest_source.add_argument("--universe", choices=list(UNIVERSES), help="Univers d'ETF prédéfini")
     backtest_parser.add_argument("--ticker", help="Ticker associe a un CSV sans colonne ticker")
     backtest_parser.add_argument("--start", help="Date de debut YYYY-MM-DD")
     backtest_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
@@ -130,6 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     news_parser.add_argument("--data", required=True, help="Chemin du CSV d'actualités")
     news_parser.add_argument("--tickers", nargs="+", help="Tickers yfinance")
+    news_parser.add_argument("--universe", choices=list(UNIVERSES), help="Univers d'ETF prédéfini")
 
     _add_news_arguments(train_parser)
     _add_news_arguments(predict_parser)
@@ -151,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "news-update":
         path = Path(args.data)
-        tickers = args.tickers
+        tickers = resolve_tickers(args.tickers, args.universe)
         if tickers is None:
             if not path.exists():
                 parser.error("--tickers est requis si le CSV d'actualités n'existe pas")
@@ -197,7 +202,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.data:
             data = _load_csv_data(args.data, args.ticker, args.refresh)
         else:
-            data = download_market_data(args.tickers, start=args.start, end=args.end)
+            data = download_market_data(
+                resolve_tickers(args.tickers, args.universe),
+                start=args.start,
+                end=args.end,
+            )
         news_data = _load_news_data(
             args.news_data,
             args.news_refresh,
@@ -230,7 +239,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.data:
             data = _load_csv_data(args.data, args.ticker, args.refresh)
         else:
-            data = download_market_data(args.tickers, start=args.start, end=args.end)
+            data = download_market_data(
+                resolve_tickers(args.tickers, args.universe),
+                start=args.start,
+                end=args.end,
+            )
 
         if args.strategy == "trend":
             config = TrendStrategyConfig(
@@ -286,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
             default_ticker = artifact["tickers"][0]
         data = _load_csv_data(args.data, default_ticker, args.refresh)
     else:
-        tickers = args.tickers or artifact.get("tickers") or []
+        tickers = resolve_tickers(args.tickers, args.universe) or artifact.get("tickers") or []
         data = download_market_data(tickers, start=args.start, end=args.end)
 
     if _artifact_needs_news(artifact) and not args.news_data:
