@@ -1,20 +1,216 @@
 # Bourse Prediction
 
-Projet Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn.
+Outil Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn et Streamlit.
 
-> Cet outil est destine a l'aide a l'analyse et a la recherche. Il ne garantit ni la exactitude de ses predictions ni de performances financieres. Les resultats doivent etre validates sur des donnees hors echantillon avant tout usage.
+> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 65 % correspond a une probabilite estimee par le modele, pas a une garantie de 65 % de predictions correctes. Aucune performance financière n'est promise.
 
-## Structure
+## Fonctionnalités
 
-- `src/bourse_prediction/` : package Python
-- `tests/` : tests automatises
-- `docs/MODEL.md` : approche du modele et validation
+- Recuperation de plusieurs tickers avec `yfinance`, ou import d'un fichier CSV.
+- Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
+- Calcul de 23 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes et calendrier.
+- Comparaison de `LogisticRegression`, `RandomForestClassifier` et `HistGradientBoostingClassifier`, puis selection du meilleur modele.
+- Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,65 par defaut.
+- Interface Streamlit avec un bouton qui affiche les valeurs du jour.
+- Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short, avec selection du modele dans chaque fold externe.
+- Sauvegarde du modele, des metriques de validation et de la comparaison des modeles dans un fichier `joblib`.
 
-## Developpement
+## Installation
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-pytest
+```
+
+## Interface graphique
+
+Lancez l'application Streamlit :
+
+```bash
+streamlit run app.py
+```
+
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers ou un univers prédéfini. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+
+Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
+
+```bash
+bourse-prediction train --universe extended --output artifacts/model.joblib
+```
+
+Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
+
+![Aperçu de l'interface Streamlit](docs/interface-preview.png)
+
+## Mise à jour quotidienne des données
+
+Actualisez un CSV avec les dernières données disponibles :
+
+```bash
+bourse-prediction update \
+  --data data/market_data.csv \
+  --tickers AAPL MSFT
+```
+
+La commande telecharge les donnees depuis la derniere date de chaque ticker, fusionne sans doublons et ecrit le CSV de façon atomique. Si le fichier n'existe pas, il est cree.
+
+Les commandes `train`, `predict` et `backtest` actualisent automatiquement un CSV avant leur execution par defaut. Utilisez `--no-refresh` pour desactivate cette actualisation, notamment pour des tests hors ligne.
+
+Pour actualiser le fichier chaque jour après la clôture, planifiez cette commande avec `cron` ou GitHub Actions, par exemple :
+
+```cron
+0 18 * * 1-5 cd /chemin/du/projet && .venv/bin/bourse-prediction update --data data/market_data.csv --tickers AAPL MSFT
+```
+
+## Univers d'ETF prédéfinis
+
+Plusieurs univers sont disponibles avec `--universe` :
+
+- `core` : SPY, QQQ, DIA, IWM, VTI ;
+- `global` : SPY, QQQ, VTI, VEA, VWO ;
+- `sectors` : XLK, XLF, XLE, XLV, XLI ;
+- `extended` : les 12 ETF combinant indices, marché total, international et secteurs.
+
+Exemple de backtest avec l'univers élargi :
+
+```bash
+bourse-prediction backtest \
+  --universe extended \
+  --start 2025-01-01 \
+  --capital 1000 \
+  --output-dir artifacts/backtest-extended
+```
+
+L'option est disponible avec `train`, `predict`, `backtest`, `news-update` et dans l'interface Streamlit. Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes. Ajouter des positions peut diversifier le portefeuille, mais ne garantit pas un meilleur rendement et peut augmenter les frais, la corrélation et le drawdown.
+
+## Actualités quotidiennes
+
+Collectez et stockez les actualités des tickers :
+
+```bash
+bourse-prediction news-update \
+  --data data/news.csv \
+  --tickers AAPL MSFT
+```
+
+La commande fusionne les articles sans doublons. Six features sont calculées à partir des titres : nombre d'articles à 1, 5 et 21 jours et sentiment à 1, 5 et 21 jours. Le sentiment est un score lexical simple entre -1 et 1. Pour éviter toute fuite temporelle, les features à la date `t` utilisent uniquement l'actualité jusqu'à `t-1`.
+
+Utilisez `--news-data data/news.csv` avec `train`, `predict` ou le backtest IA. L'actualisation du fichier est automatique par défaut ; `--no-news-refresh` la désactive pour les tests hors ligne. Planifiez `news-update` chaque jour avec `cron` ou GitHub Actions pour constituer progressivement un historique.
+
+**Limite importante :** `yfinance` ne fournit que peu d'articles récents, pas une archive historique complète. Un backtest sur plusieurs années avec des actualités n'est donc pas encore représentatif. Pour une évaluation fiable, il faut accumuler les articles chaque jour ou utiliser une source historique.
+
+## Entrainement et comparaison des modèles
+
+Avec `yfinance` :
+
+```bash
+bourse-prediction train \
+  --tickers AAPL MSFT SAN.PA \
+  --start 2015-01-01 \
+  --output artifacts/model.joblib
+```
+
+Par defaut, les trois modeles sont comparés avec une validation chronologique. Le meilleur est selectionné selon le `selective_score`, qui combine l'exactitude des signals confiants et leur couverture. Pour limiter la comparaison :
+
+```bash
+bourse-prediction train \
+  --data prices.csv \
+  --models logistic_regression random_forest \
+  --output artifacts/model.joblib
+```
+
+La sortie JSON et l'artefact `joblib` contiennent `selected_model`, `model_comparison` et les metriques du modele sélectionné.
+
+Le CSV doit contenir les colonnes `Date`, `Open`, `High`, `Low`, `Close` et `Volume`. Ajoutez une colonne `ticker` pour plusieurs valeurs. Pour un CSV sans colonne `ticker`, utilisez `--ticker AAPL`. Des prix OHLCV ajustés sont recommandés.
+
+Exemple de CSV :
+
+```csv
+Date,ticker,Open,High,Low,Close,Volume
+2024-01-02,AAPL,185.92,186.51,184.78,186.15,82488600
+2024-01-03,AAPL,186.20,187.10,185.80,186.85,61113400
+```
+
+## Prediction
+
+Avec `yfinance` :
+
+```bash
+bourse-prediction predict \
+  --model artifacts/model.joblib \
+  --tickers AAPL MSFT SAN.PA \
+  --output predictions.csv
+```
+
+Avec un CSV :
+
+```bash
+bourse-prediction predict \
+  --model artifacts/model.joblib \
+  --data prices.csv \
+  --output predictions.csv
+```
+
+La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne la prochaine seance de marche :
+
+- `hausse` si `probability_hausse >= 0,65` ;
+- `baisse` si `probability_baisse >= 0,65` ;
+- `neutre` sinon.
+
+## Backtest du portefeuille virtuel
+
+Portefeuille virtuel de 1 000 €, avec ventes à découvert pour les signaux `baisse` :
+
+```bash
+bourse-prediction backtest \
+  --tickers AAPL MSFT \
+  --start 2015-01-01 \
+  --capital 1000 \
+  --mode long-short \
+  --output-dir artifacts/backtest-long-short
+```
+
+Pour tester uniquement les positions longues :
+
+```bash
+bourse-prediction backtest \
+  --tickers AAPL MSFT \
+  --start 2015-01-01 \
+  --capital 1000 \
+  --mode long \
+  --output-dir artifacts/backtest-long
+```
+
+Le backtest utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. Chaque jour, la valeur courante du portefeuille est repartie egalement entre les positions actives. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv` et `signals.csv`.
+
+Le backtest est virtuel et ne prend pas en compte les frais, le slippage, le financement des positions courtes, la fiscalité ou la liquidité.
+
+## Stratégie tendance/ATR (long-only)
+
+La stratégie règles est disponible avec `--strategy trend` :
+
+```bash
+bourse-prediction backtest \
+  --tickers AAPL MSFT \
+  --start 2015-01-01 \
+  --capital 1000 \
+  --strategy trend \
+  --output-dir artifacts/backtest-trend
+```
+
+Au close, un signal d'achat est créé si le cours est au-dessus de la SMA 200, si la SMA 50 est au-dessus de la SMA 200, si le momentum à 20 jours et la force relative à 20 jours sont positifs, et si le prix et le volume moyen satisfont les seuils de liquidité. L'achat est exécuté au prochain open.
+
+La sortie est déclenchée au prochain open si le close passe sous la SMA 50, ou pendant la séance si le plus bas touche le stop suiveur basé sur 2 ATR. La taille de position limite le risque à `--risk` du portefeuille par trade (0,5 % par defaut), avec un maximum de 20 % par valeur et 60 % investi. Les parts fractionnaires sont autorisées dans la simulation.
+
+Les frais et le slippage sont de 0,1 % par exécution par defaut et sont configurables avec `--fees` et `--slippage`. Le benchmark est un buy-and-hold à poids égal, hors frais. Le backtest produit `daily.csv`, `trades.csv` et `summary.json`.
+
+## Validation
+
+Le modele produit des metriques sur des predictions hors echantillon : exactitude globale, exactitude équilibrée, perte logarithmique, score de Brier, couverture des signals confiants, exactitude parmi ces signals et `selective_score`. Voir [docs/MODEL.md](docs/MODEL.md) pour la methode et les limites.
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest -q
 ```

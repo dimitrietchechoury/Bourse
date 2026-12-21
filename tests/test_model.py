@@ -1,0 +1,77 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from bourse_prediction.model import (
+    evaluate_predictions,
+    load_model,
+    nested_walk_forward_predictions,
+    predict_latest,
+    save_model,
+    train_best_model,
+    train_model,
+)
+
+
+def test_evaluate_predictions_applies_confidence_threshold():
+    metrics = evaluate_predictions(
+        np.array([1, 0, 1, 0]),
+        np.array([0.8, 0.2, 0.6, 0.7]),
+    )
+    assert metrics["accuracy"] == 0.75
+    assert metrics["confident_rows"] == 3
+    assert metrics["coverage"] == 0.75
+    assert metrics["confident_accuracy"] == pytest.approx(2 / 3)
+    assert metrics["selective_score"] == pytest.approx(0.5)
+
+
+def test_train_predict_and_save_model(market_data, tmp_path):
+    artifact = train_model(market_data, n_splits=3)
+    assert artifact["metrics"]["rows"] > 0
+    assert set(artifact["tickers"]) == {"AAA", "BBB"}
+
+    predictions = predict_latest(artifact, market_data)
+    assert len(predictions) == 2
+    assert (predictions["prediction_date"] > predictions["Date"]).all()
+    assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+    assert np.allclose(
+        predictions["probability_hausse"] + predictions["probability_baisse"],
+        1,
+    )
+    confident = predictions[predictions["signal"] != "neutre"]
+    assert (confident["confidence"] >= 0.65).all()
+
+    model_path = tmp_path / "model.joblib"
+    save_model(artifact, model_path)
+    restored = load_model(model_path)
+    restored_predictions = predict_latest(restored, market_data)
+    pd.testing.assert_frame_equal(predictions, restored_predictions)
+
+
+def test_train_rejects_invalid_threshold(market_data):
+    with pytest.raises(ValueError):
+        train_model(market_data, threshold=0.4)
+
+
+def test_train_best_model_compares_candidates(market_data):
+    artifact = train_best_model(
+        market_data,
+        n_splits=3,
+        model_names=["logistic_regression", "random_forest"],
+    )
+    assert artifact["model_name"] in {"logistic_regression", "random_forest"}
+    assert len(artifact["model_comparison"]) == 2
+    assert artifact["metrics"]["rows"] > 0
+
+
+def test_nested_walk_forward_tracks_selected_model(market_data):
+    predictions = nested_walk_forward_predictions(
+        market_data,
+        n_splits=3,
+        model_names=["logistic_regression", "random_forest"],
+        inner_splits=2,
+    )
+    assert "model_name" in predictions.columns
+    assert set(predictions["model_name"]).issubset(
+        {"logistic_regression", "random_forest"}
+    )

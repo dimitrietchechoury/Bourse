@@ -1,0 +1,25 @@
+import pytest
+
+from bourse_prediction.cli import build_parser
+from bourse_prediction.universes import UNIVERSES, get_universe, resolve_tickers
+
+
+def test_universes_have_unique_tickers():
+    for tickers in UNIVERSES.values():
+        assert tickers
+        assert len(tickers) == len(set(tickers))
+
+
+def test_resolve_tickers_supports_universe_and_deduplication():
+    assert resolve_tickers(universe="core") == UNIVERSES["core"]
+    assert resolve_tickers(tickers=["AAPL", "AAPL", "MSFT"]) == ["AAPL", "MSFT"]
+    with pytest.raises(ValueError):
+        resolve_tickers(tickers=["AAPL"], universe="core")
+    with pytest.raises(ValueError):
+        get_universe("unknown")
+
+
+def test_cli_accepts_universe():
+    args = build_parser().parse_args(["backtest", "--universe", "core"])
+    assert args.universe == "core"
+    assert args.tickers is None

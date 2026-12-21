@@ -1,7 +1,127 @@
 # Approche du modele
 
-Le modele visera a predire si le rendement du jour suivant sera positif ou negatif.
+## Objectif
 
-Les features seront calculees avec les donnees disponibles a la date de prediction. La validation utilisera une separation chronologique pour eviter de melanger les passages du futur vers le passe.
+Le modele prédit la direction du rendement du prochain jour de marche pour chaque ticker :
 
-Un seuil de probabilite de 0,75 servira de regle de decision. Il ne constitue pas une garantie de performance.
+- cible `1` si `Close(t+1) / Close(t) - 1 > 0` ;
+- cible `0` sinon ;
+- la derniere ligne de chaque ticker est exclue de l'entrainement car sa cible est inconnue.
+
+## Features
+
+Les features sont calculees par ticker avec des donnees disponibles a la date `t` :
+
+- rendements a 1, 5, 10 et 21 seances ;
+- volatilites realisees a 5 et 21 seances ;
+- position du close par rapport aux moyennes mobiles a 5, 10, 20 et 50 seances ;
+- MACD normalise par le close ;
+- RSI a 14 seances, normalise entre 0 et 1 ;
+- largeur et position dans les Bandes de Bollinger a 20 seances ;
+- amplitude haute/basse, position du close dans l'amplitude et ecart open/close ;
+- variation et ratio du volume par rapport a sa moyenne a 20 seances ;
+- representations cycliques du jour de la semaine et du mois.
+
+Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs infinies sont converties en valeurs manquantes.
+
+## Univers d'ETF
+
+Les univers prédéfinis sont :
+
+- `core` : SPY, QQQ, DIA, IWM, VTI ;
+- `global` : SPY, QQQ, VTI, VEA, VWO ;
+- `sectors` : XLK, XLF, XLE, XLV, XLI ;
+- `extended` : SPY, QQQ, DIA, IWM, VTI, VEA, VWO, XLK, XLF, XLE, XLV, XLI.
+
+Ces ETF répliquent des indices boursiers ; ils ne sont pas les indices eux-mêmes. L'univers `extended` augmente le nombre de positions possibles, mais la corrélation entre ETF, les frais et le drawdown doivent être examinés dans le backtest. Un univers plus large ne garantit pas un rendement supérieur.
+
+## Actualités et sentiment
+
+La commande `news-update` collecte les articles `yfinance` et les stocke dans un CSV sans doublons. Six features sont ajoutées aux features techniques :
+
+- `news_count_1d`, `news_count_5d`, `news_count_21d` ;
+- `news_sentiment_1d`, `news_sentiment_5d`, `news_sentiment_21d`.
+
+Le sentiment est calculé avec un lexique simple de mots positifs et négatifs dans les titres, normalisé entre -1 et 1. Les features sont décalées d'un jour calendaire : à la date `t`, elles utilisent uniquement l'actualité jusqu'à `t-1`, ce qui évite d'utiliser l'actualité du jour pour prédire le lendemain.
+
+La collecte `yfinance` ne couvre que peu d'articles récents. Pour une validation historique robuste, il faut accumuler les actualités chaque jour ou utiliser une source d'archive. Le sentiment lexical est une feature simple et ne remplace pas une analyse d'actualité avancée.
+
+## Pipeline scikit-learn
+
+Chaque candidat combine :
+
+- une standardisation des features numeriques avec `StandardScaler` ;
+- un encodage one-hot du ticker avec `OneHotEncoder` ;
+- un estimateur : `LogisticRegression`, `RandomForestClassifier` ou `HistGradientBoostingClassifier`.
+
+## Validation chronologique
+
+La validation utilise `TimeSeriesSplit` sur les dates uniques. La colonne `target_date` permet d'exclure de l'entrainement les lignes dont le rendement cible serait réalisé après la fin du fold d'entrainement. Chaque fold de validation est donc strictement postérieur aux donnees utilisées pour l'entrainement.
+
+Le fichier du modele contient les metriques suivantes :
+
+- `accuracy` et `balanced_accuracy` pour les predictions a 0,5 ;
+- `log_loss` et `brier_score` pour la qualite des probabilites ;
+- `coverage` : proportion de lignes dont la probabilite maximale atteint le seuil ;
+- `confident_accuracy` : exactitude parmi uniquement ces lignes confiantes ;
+- `selective_score` : `confident_accuracy × coverage`, qui reward à la fois la précision et la couverture des signals confiants ;
+- `mean_confidence` : probabilite maximale moyenne.
+
+## Comparaison et sélection des modèles
+
+La commande `train` évalue chaque candidat sur les memes folds chronologiques. Le modele est sélectionné selon :
+
+1. le `selective_score` le plus élevé ;
+2. en cas d'égalité, le `balanced_accuracy` le plus élevé ;
+3. puis la couverture et la perte logarithmique.
+
+L'artefact contient le modele sélectionné et les metriques de tous les candidats. Le seuil de decision reste fixé a 0,65 par defaut.
+
+## Regle de decision a 65 %
+
+Avec le seuil par defaut `0,65` :
+
+- `probability_up >= 0,65` produit `hausse` ;
+- `probability_down >= 0,65` produit `baisse` ;
+- sinon le signal est `neutre`.
+
+## Mise à jour des données
+
+La commande `update` actualise un CSV depuis la derniere date de chaque ticker et supprime les doublons. Les commandes `train`, `predict` et `backtest` actualisent automatiquement un CSV avant utilisation par defaut ; `--no-refresh` desactive ce comportement pour les tests hors ligne. Pour une actualisation stockee chaque jour, planifiez `bourse-prediction update` après la clôture avec `cron` ou GitHub Actions.
+
+## Backtest du portefeuille virtuel
+
+Le backtest part d'un capital virtuel de 1 000 € et utilise une validation imbriquée :
+
+- pour chaque fold externe, les candidats sont comparés uniquement sur les donnees d'entrainement du fold avec une validation interne ;
+- le meilleur modele est entraîné sur ce fold d'entrainement puis evalué sur le fold externe suivant ;
+- le modele sélectionné est enregistré dans la colonne `model_name` des signals.
+
+Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fold externe.
+
+- Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
+- Mode `long-short` : `hausse` cree une position longue et `baisse` une position courte.
+- Chaque jour, la valeur courante du portefeuille est repartitionnee egalement entre les positions actives.
+- Le benchmark est un portefeuille a poids egal reequilibre chaque jour.
+
+Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position et la valeur du benchmark. Les frais, le slippage, le financement des ventes a decouvert, la fiscalite et la liquidite ne sont pas simules.
+
+## Stratégie tendance/ATR
+
+La stratégie `trend` est une stratégie long-only basée sur des règles fixes, sans entrainement de modele :
+
+- features : SMA 50, SMA 200, momentum à 20 jours, force relative à 20 jours par rapport au benchmark, volume moyen à 20 jours et ATR à 14 jours ;
+- signal d'achat au close : close > SMA 200, SMA 50 > SMA 200, momentum 20 > 0, force relative 20 > 0, prix et volume moyen au-dessus des seuils configurés ;
+- exécution de l'achat au prochain open ;
+- sortie au prochain open si le close est sous la SMA 50, ou pendant la séance si le plus bas touche le stop suiveur ;
+- stop initial à `entrée - 2 × ATR`, relevée avec les plus hauts closes ;
+- taille de position limitée par le risque par trade, la allocation maximale par valeur, l'exposition maximale et la liquidité disponible ;
+- frais et slippage appliqués à chaque achat et vente.
+
+Les parts fractionnaires sont autorisées. Le benchmark est un buy-and-hold à poids égal, hors frais. Les paramètres par defaut sont : risque de 0,5 % par trade, maximum 20 % par position, maximum 60 % investi, 0,1 % de frais et 0,1 % de slippage par exécution, prix minimal de 5 et volume moyen minimal de 20 millions dans la devise des données.
+
+## Limites
+
+Un seuil de probabilite de 65 % ne garantit pas une exactitude de 65 %. Même après comparaison des candidats, les metriques hors echantillon peuvent rester proches du hasard. Les probabilites du modele peuvent etre mal calibrees, notamment en cas de regime de marche changeant. Les metriques hors echantillon doivent etre examinees, ainsi que la couverture des signals confiants.
+
+Le modele ne constitue pas un conseil en investissement. Des donnees historiques suffisamment longues et une validation sur des periodes ulterieures sont indispensables avant toute utilisation.
