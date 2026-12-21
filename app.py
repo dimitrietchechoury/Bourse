@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from bourse_prediction.backtest import DEFAULT_TAKE_PROFIT_RETURN
 from bourse_prediction.cli import main as cli_main
 from bourse_prediction.daily import get_daily_bets
 from bourse_prediction.data import default_training_start
@@ -37,7 +38,7 @@ include_general_news = st.checkbox(
     value=True,
 )
 st.caption(
-    "Entraînement par défaut : rendement estimé de plus de 2 % au lendemain, probabilité d'au moins 75 % pour dépasser 2 %, univers mondial liquide de 437 titres."
+    "Entraînement par défaut : rendement estimé de plus de 3 % au lendemain, probabilité strictement supérieure à 75 % pour dépasser 3 %, univers mondial liquide de 437 titres."
 )
 
 
@@ -150,7 +151,7 @@ if st.button("Afficher les valeurs à surveiller pour le lendemain", type="prima
         if bets.empty:
             st.info(
                 "Aucune valeur ne remplit les deux conditions pour le lendemain : "
-                "rendement estimé supérieur à 2 % et probabilité d'au moins 75 %."
+                "rendement estimé supérieur à 3 % et probabilité strictement supérieure à 75 %."
             )
         else:
             st.subheader("Valeurs à surveiller pour la prochaine séance")
@@ -259,6 +260,13 @@ with backend_tabs[2]:
         atr_multiple = st.number_input(
             "Multiple ATR du stop suiveur", min_value=0.1, value=2.0, step=0.1, key="backtest_ml_atr"
         )
+        take_profit_pct = st.number_input(
+            "Prise de profit (%)",
+            min_value=0.0,
+            value=DEFAULT_TAKE_PROFIT_RETURN * 100,
+            step=0.5,
+            key="backtest_ml_take_profit",
+        )
         models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="backtest_ml_models")
         args += [
             "--output-dir", output_dir,
@@ -269,6 +277,7 @@ with backend_tabs[2]:
             "--horizon-sessions", str(horizon),
             "--target-return", str(target_return_pct / 100),
             "--atr-multiple", str(atr_multiple),
+            "--take-profit", str(take_profit_pct / 100),
             "--models", *models,
         ]
         args += refresh_args("backtest_ml") + news_args("backtest_ml")

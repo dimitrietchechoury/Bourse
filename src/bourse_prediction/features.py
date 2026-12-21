@@ -4,7 +4,7 @@ import pandas as pd
 from bourse_prediction.data import validate_market_data
 
 DEFAULT_HORIZON_SESSIONS = 1
-DEFAULT_TARGET_RETURN = 0.02
+DEFAULT_TARGET_RETURN = 0.03
 
 FEATURE_COLUMNS = [
     "return_1d",

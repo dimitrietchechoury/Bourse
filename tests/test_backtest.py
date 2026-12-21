@@ -55,8 +55,8 @@ def test_run_backtest_with_market_data(market_data):
     assert len(daily) > 0
     assert set(predictions["signal"]).issubset({"hausse", "neutre"})
     confident = predictions[predictions["signal"] == "hausse"]
-    assert (confident["probability_up"] >= 0.75).all()
-    assert (confident["expected_return"] > 0.02).all()
+    assert (confident["probability_up"] > 0.75).all()
+    assert (confident["expected_return"] > 0.03).all()
 
 
 def position_market_data(closes):
@@ -93,6 +93,7 @@ def test_position_backtest_exits_after_five_sessions():
         position_prediction(dates.iloc[14]),
         market,
         horizon_sessions=5,
+        take_profit_return=None,
         fee_rate=0,
         slippage_rate=0,
     )
@@ -113,6 +114,7 @@ def test_position_backtest_exits_at_atr_trailing_stop():
         market,
         horizon_sessions=5,
         atr_multiple=0.1,
+        take_profit_return=None,
         fee_rate=0,
         slippage_rate=0,
     )
@@ -120,3 +122,24 @@ def test_position_backtest_exits_at_atr_trailing_stop():
     trade = trades.iloc[0]
     assert trade["exit_reason"] == "atr_stop"
     assert trade["holding_sessions"] == 1
+
+
+def test_position_backtest_takes_profit_at_two_percent():
+    closes = [100] * 15 + [103, 104]
+    market = position_market_data(closes)
+    dates = market["Date"].drop_duplicates().reset_index(drop=True)
+    _, trades, summary = backtest_positions(
+        position_prediction(dates.iloc[14]),
+        market,
+        horizon_sessions=5,
+        take_profit_return=0.02,
+        fee_rate=0,
+        slippage_rate=0,
+    )
+    assert len(trades) == 1
+    trade = trades.iloc[0]
+    assert trade["exit_reason"] == "take_profit"
+    assert trade["exit_date"] == dates.iloc[15].date().isoformat()
+    assert trade["exit_price"] == pytest.approx(102)
+    assert trade["holding_sessions"] == 1
+    assert summary["take_profit_return"] == 0.02

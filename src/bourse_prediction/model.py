@@ -218,7 +218,7 @@ def signals_from_probabilities(
     probability_up = np.asarray(probability_up, dtype=float)
     probability_down = 1 - probability_up
     confidence = np.maximum(probability_up, probability_down)
-    eligible = probability_up >= threshold
+    eligible = probability_up > threshold
     if expected_return is not None:
         expected_return = np.asarray(expected_return, dtype=float)
         if expected_return.shape != probability_up.shape:
@@ -275,7 +275,7 @@ def evaluate_predictions(
     if expected_return is None:
         confident = confidence >= threshold
     else:
-        confident = (probability_up >= threshold) & (expected_return > target_return)
+        confident = (probability_up > threshold) & (expected_return > target_return)
     probabilities = np.column_stack([1 - probability_up, probability_up])
     metrics = {
         "rows": int(y_true.size),
@@ -358,7 +358,7 @@ def _walk_forward_dataset(
         )
         test_mask = dates.isin(test_dates).to_numpy()
         if target.loc[train_mask].nunique() < 2:
-            raise ValueError("Un fold d'entrainement ne contient qu'une seule classe")
+            continue
 
         pipeline = build_pipeline(feature_columns, model_name=model_name)
         pipeline.fit(features.loc[train_mask], target.loc[train_mask])
@@ -389,6 +389,8 @@ def _walk_forward_dataset(
         part["signal"] = signals
         validation_parts.append(part)
 
+    if not validation_parts:
+        return pd.DataFrame()
     return pd.concat(validation_parts).sort_values(["Date", "ticker"])
 
 
@@ -411,6 +413,8 @@ def _walk_forward(
         model_name=model_name,
         target_return=target_return,
     )
+    if validation.empty:
+        raise ValueError("Aucun fold de validation ne contient les deux classes")
     return validation, dataset, feature_columns
 
 
@@ -457,6 +461,7 @@ def _build_artifact(
         "n_splits": n_splits,
         "horizon_sessions": horizon_sessions,
         "target_return": target_return,
+        "strict_probability": True,
         "model_type": model_name,
         "model_name": model_name,
         "regression_model_name": regression_model_name,
@@ -543,6 +548,8 @@ def _compare_on_dataset(
             model_name=model_name,
             target_return=target_return,
         )
+        if validation.empty:
+            continue
         metrics = evaluate_predictions(
             validation["target"].to_numpy(),
             validation["probability_up"].to_numpy(),
@@ -601,6 +608,8 @@ def compare_models(
         model_names=names,
         target_return=target_return,
     )
+    if not results:
+        raise ValueError("Aucun modele ne dispose de folds de validation exploitables")
     return [
         {
             "model_name": result["model_name"],
@@ -631,6 +640,8 @@ def train_best_model(
         model_names=names,
         target_return=target_return,
     )
+    if not results:
+        raise ValueError("Aucun modele ne dispose de folds de validation exploitables")
     best = _select_best_result(results)
     model_name = best["model_name"]
     features = dataset[feature_columns + ["ticker"]]
@@ -703,7 +714,7 @@ def nested_walk_forward_predictions(
         train_dataset = dataset.loc[train_mask].copy()
         inner_folds = min(inner_splits, train_dataset["Date"].nunique() - 1)
         if inner_folds < 2:
-            raise ValueError("Pas assez de dates pour la validation interne de selection")
+            continue
 
         results = _compare_on_dataset(
             train_dataset,
@@ -713,6 +724,8 @@ def nested_walk_forward_predictions(
             model_names=names,
             target_return=target_return,
         )
+        if not results:
+            continue
         best = _select_best_result(results)
         model_name = best["model_name"]
         pipeline = build_pipeline(feature_columns, model_name=model_name)
@@ -743,6 +756,8 @@ def nested_walk_forward_predictions(
         part["signal"] = signals
         validation_parts.append(part)
 
+    if not validation_parts:
+        raise ValueError("Aucun fold externe ne dispose de validation exploitable")
     return pd.concat(validation_parts).sort_values(["Date", "ticker"])
 
 
@@ -755,10 +770,11 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
         "horizon_sessions" not in artifact
         or "target_return" not in artifact
         or artifact.get("regressor") is None
+        or artifact.get("strict_probability") is not True
     ):
         raise ValueError(
-            "Ce modele doit etre reentraîne avec un horizon d'une seance, une cible de +2 % "
-            "et un rendement estime."
+            "Ce modele doit etre reentraîne avec un horizon d'une seance, une cible de +3 % "
+            "et une probabilite strictement superieure au seuil."
         )
     feature_columns = list(artifact["feature_columns"])
     horizon_sessions = int(artifact["horizon_sessions"])
