@@ -38,7 +38,7 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
         return news
 
     def fake_train(
-        data, threshold, n_splits, model_names, horizon_sessions=1, target_return=0.02
+        data, threshold, n_splits, model_names, horizon_sessions=1, target_return=0.0175
     ):
         calls["columns"] = set(data.columns)
         calls["horizon_sessions"] = horizon_sessions
@@ -70,6 +70,6 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
     assert calls["news_tickers"] == ["AAA"]
     assert calls["include_general"] is True
     assert calls["horizon_sessions"] == 1
-    assert calls["target_return"] == 0.02
+    assert calls["target_return"] == 0.0175
     assert set(NEWS_FEATURE_COLUMNS).issubset(calls["columns"])
     assert model_path.exists()
