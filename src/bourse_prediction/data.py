@@ -1,8 +1,10 @@
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 
 RAW_COLUMNS = ["Date", "ticker", "Open", "High", "Low", "Close", "Volume"]
+DEFAULT_TRAINING_YEARS = 5
 _NUMERIC_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 _COLUMN_ALIASES = {
     "date": "Date",
@@ -15,6 +17,32 @@ _COLUMN_ALIASES = {
     "ticker": "ticker",
     "symbol": "ticker",
 }
+
+
+def default_training_start(
+    years: int = DEFAULT_TRAINING_YEARS, today: date | None = None
+) -> str:
+    if years < 1:
+        raise ValueError("La periode d'entrainement doit etre positive")
+    current = today or datetime.now(timezone.utc).date()
+    try:
+        start = current.replace(year=current.year - years)
+    except ValueError:
+        start = current.replace(year=current.year - years, day=28)
+    return start.isoformat()
+
+
+def filter_market_data_by_date(
+    data: pd.DataFrame, start: str | None = None, end: str | None = None
+) -> pd.DataFrame:
+    result = data.copy()
+    dates = pd.to_datetime(result["Date"])
+    if start is not None:
+        result = result[dates >= pd.Timestamp(start)]
+        dates = dates.loc[result.index]
+    if end is not None:
+        result = result[dates < pd.Timestamp(end)]
+    return result.copy()
 
 
 def validate_market_data(data: pd.DataFrame) -> pd.DataFrame:

@@ -28,6 +28,7 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
 
     def fake_download(tickers, start=None, end=None):
         calls["tickers"] = tickers
+        calls["start"] = start
         return market_data
 
     def fake_update_news(path, tickers, include_general=False):
@@ -36,14 +37,18 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
         news.to_csv(path, index=False)
         return news
 
-    def fake_train(data, threshold, n_splits, model_names):
+    def fake_train(data, threshold, n_splits, model_names, horizon_sessions=5):
         calls["columns"] = set(data.columns)
+        calls["horizon_sessions"] = horizon_sessions
         return {"model_name": "fake", "metrics": {"accuracy": 0.5}}
 
     def fake_save(artifact, path):
         Path(path).write_text("model")
 
     monkeypatch.setattr("bourse_prediction.update.download_market_data", fake_download)
+    monkeypatch.setattr(
+        "bourse_prediction.update.default_training_start", lambda: "2021-01-01"
+    )
     monkeypatch.setattr("bourse_prediction.update.update_news_csv", fake_update_news)
     monkeypatch.setattr("bourse_prediction.update.load_news_csv", lambda path: news)
     monkeypatch.setattr("bourse_prediction.update.train_best_model", fake_train)
@@ -58,7 +63,9 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
     )
     assert artifact["model_name"] == "fake"
     assert calls["tickers"] == ["AAA"]
+    assert calls["start"] == "2021-01-01"
     assert calls["news_tickers"] == ["AAA"]
     assert calls["include_general"] is True
+    assert calls["horizon_sessions"] == 5
     assert set(NEWS_FEATURE_COLUMNS).issubset(calls["columns"])
     assert model_path.exists()

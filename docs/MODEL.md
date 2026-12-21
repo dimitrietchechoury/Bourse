@@ -2,11 +2,13 @@
 
 ## Objectif
 
-Le modele prédit la direction du rendement du prochain jour de marche pour chaque ticker :
+Le modele prédit la direction du rendement à une semaine, soit 5 seances de marche, pour chaque ticker :
 
-- cible `1` si `Close(t+1) / Close(t) - 1 > 0` ;
+- cible `1` si `Close(t+5) / Close(t) - 1 > 0` ;
 - cible `0` sinon ;
-- la derniere ligne de chaque ticker est exclue de l'entrainement car sa cible est inconnue.
+- les cinq dernieres lignes de chaque ticker sont exclues de l'entrainement car leur cible est inconnue.
+
+L'horizon est configurable avec `horizon_sessions` ; il est enregistré dans l'artefact du modele et utilisé pour les predictions et le backtest.
 
 ## Features
 
@@ -45,7 +47,7 @@ La commande `news-update` collecte les articles `yfinance` et, par défaut, les 
 - `news_count_finance_5d`, `news_count_economie_5d`, `news_count_politique_5d` ;
 - `news_sentiment_finance_5d`, `news_sentiment_economie_5d`, `news_sentiment_politique_5d`.
 
-Le sentiment est calculé avec un lexique simple de mots positifs et négatifs dans les titres, normalisé entre -1 et 1. Les features sont décalées d'un jour calendaire : à la date `t`, elles utilisent uniquement l'actualité jusqu'à `t-1`, ce qui évite d'utiliser l'actualité du jour pour prédire le lendemain. Les features d'actualités sont incluses automatiquement dans l'entraînement, la prédiction, le backtest IA et la mise à jour du modèle.
+Le sentiment est calculé avec un lexique simple de mots positifs et négatifs dans les titres, normalisé entre -1 et 1. Les features sont décalées d'un jour calendaire : à la date `t`, elles utilisent uniquement l'actualité jusqu'à `t-1`, ce qui évite d'utiliser l'actualité du jour pour l'horizon de prédiction. Les features d'actualités sont incluses automatiquement dans l'entraînement, la prédiction, le backtest IA et la mise à jour du modèle.
 
 La collecte `yfinance` et les flux RSS ne couvrent que peu d'articles récents. Pour une validation historique robuste, il faut accumuler les actualités chaque jour ou utiliser une source d'archive. Le sentiment lexical est une feature simple et ne remplace pas une analyse d'actualité avancée.
 
@@ -104,10 +106,12 @@ Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fo
 
 - Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
 - Mode `long-short` : `hausse` cree une position longue et `baisse` une position courte.
-- Chaque jour, la valeur courante du portefeuille est repartitionnee egalement entre les positions actives.
+- Les positions sont entrees au close de la date du signal et conservees pendant 5 seances par defaut.
+- Une sortie automatique a lieu a l'horizon ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes ; pour une position courte, il est abaisse avec les plus bas closes.
+- Les frais et le slippage sont inclus, avec une taille maximale de 20 % par position et 60 % investi par defaut.
 - Le benchmark est un portefeuille a poids egal reequilibre chaque jour.
 
-Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position et la valeur du benchmark. Les frais, le slippage, le financement des ventes a decouvert, la fiscalite et la liquidite ne sont pas simules.
+Le resultat comprend la valeur finale, le rendement total, le drawdown maximal, le nombre de jours avec position, les trades et leurs raisons de sortie. Le fichier `trades.csv` est produit pour le backtest IA. Le financement des ventes a decouvert, la fiscalite, la liquidite et l'execution reelle ne sont pas simules.
 
 ## Stratégie tendance/ATR
 

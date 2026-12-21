@@ -15,6 +15,8 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
     assert main(
         [
             "train",
+            "--start",
+            "2021-01-01",
             "--data",
             str(data_path),
             "--no-refresh",
@@ -90,6 +92,8 @@ def test_cli_train_refreshes_csv_by_default(market_data, tmp_path, monkeypatch, 
     assert main(
         [
             "train",
+            "--start",
+            "2021-01-01",
             "--data",
             str(data_path),
             "--folds",

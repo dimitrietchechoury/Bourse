@@ -8,6 +8,8 @@ import streamlit as st
 
 from bourse_prediction.cli import main as cli_main
 from bourse_prediction.daily import get_daily_bets
+from bourse_prediction.data import default_training_start
+from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS
 from bourse_prediction.model import MODEL_NAMES
 from bourse_prediction.news import load_news_csv
 from bourse_prediction.universes import DEFAULT_UNIVERSE, UNIVERSES, UNIVERSE_LABELS, resolve_tickers
@@ -33,6 +35,9 @@ include_news = st.checkbox("Inclure l'actualité dans la mise à jour", value=Tr
 include_general_news = st.checkbox(
     "Collecter aussi l'actualité générale RSS (finance, économie, politique)",
     value=True,
+)
+st.caption(
+    "Entraînement par défaut : 23 features techniques, actualité, cinq dernières années et horizon d'une semaine (5 séances)."
 )
 
 
@@ -80,8 +85,13 @@ def source_args(key):
     return args
 
 
-def common_args(key):
-    start = st.text_input("Date de début (optionnelle)", key=f"{key}_start")
+def common_args(key, default_start=None):
+    start = st.text_input(
+        "Date de début (optionnelle)",
+        value=default_start or "",
+        key=f"{key}_start",
+        help="Cinq ans par défaut pour l'entraînement.",
+    )
     end = st.text_input("Date de fin (optionnelle)", key=f"{key}_end")
     args = []
     if start:
@@ -124,7 +134,7 @@ def news_args(key):
     ]
 
 
-if st.button("Afficher les valeurs à surveiller pour demain", type="primary"):
+if st.button("Afficher les valeurs à surveiller pour la semaine", type="primary"):
     try:
         news_data = (
             load_news_csv(news_path)
@@ -169,12 +179,17 @@ backend_tabs = st.tabs(
 
 with backend_tabs[0]:
     with st.form("train_form"):
-        args = ["train"] + source_args("train") + common_args("train")
+        args = ["train"] + source_args("train") + common_args(
+            "train", default_start=default_training_start()
+        )
         output = st.text_input("Modèle de sortie", value="artifacts/model.joblib", key="train_output")
         threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=0.65, step=0.05, key="train_threshold")
         folds = st.number_input("Nombre de folds", min_value=2, value=5, step=1, key="train_folds")
+        horizon = st.number_input(
+            "Horizon (séances)", min_value=1, value=DEFAULT_HORIZON_SESSIONS, step=1, key="train_horizon"
+        )
         models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="train_models")
-        args += ["--output", output, "--threshold", str(threshold), "--folds", str(folds), "--models", *models]
+        args += ["--output", output, "--threshold", str(threshold), "--folds", str(folds), "--horizon-sessions", str(horizon), "--models", *models]
         args += refresh_args("train") + news_args("train")
         submitted = st.form_submit_button("Entraîner")
     if submitted:
@@ -215,6 +230,12 @@ with backend_tabs[2]:
         mode = st.selectbox("Mode", ["long", "long-short"], key="backtest_ml_mode")
         threshold = st.number_input("Seuil de confiance", min_value=0.5, max_value=0.99, value=0.65, step=0.05, key="backtest_ml_threshold")
         folds = st.number_input("Nombre de folds", min_value=2, value=5, step=1, key="backtest_ml_folds")
+        horizon = st.number_input(
+            "Horizon (séances)", min_value=1, value=DEFAULT_HORIZON_SESSIONS, step=1, key="backtest_ml_horizon"
+        )
+        atr_multiple = st.number_input(
+            "Multiple ATR du stop suiveur", min_value=0.1, value=2.0, step=0.1, key="backtest_ml_atr"
+        )
         models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="backtest_ml_models")
         args += [
             "--output-dir", output_dir,
@@ -222,6 +243,8 @@ with backend_tabs[2]:
             "--mode", mode,
             "--threshold", str(threshold),
             "--folds", str(folds),
+            "--horizon-sessions", str(horizon),
+            "--atr-multiple", str(atr_multiple),
             "--models", *models,
         ]
         args += refresh_args("backtest_ml") + news_args("backtest_ml")
@@ -325,4 +348,7 @@ with backend_tabs[5]:
         except Exception as exc:
             st.error(f"Erreur de collecte des actualités : {exc}")
 
-st.caption("Les signaux sont indicatifs. Aucun ordre n'est placé automatiquement.")
+st.caption(
+    "Les signaux et les ventes automatiques sont simulés dans le portefeuille virtuel. "
+    "Aucun ordre réel n'est placé."
+)

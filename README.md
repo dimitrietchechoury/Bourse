@@ -31,13 +31,15 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `all`, qui regroupe tous les tickers connus du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `all`, qui regroupe tous les tickers connus du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour la semaine »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique la date cible à 5 séances. Si aucun signal ne l'atteint, un message l'indique. Les ventes automatiques sont simulées dans le portefeuille virtuel ; aucun ordre réel n'est placé.
 
 Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
 
 ```bash
 bourse-prediction train --universe all --output artifacts/model.joblib
 ```
+
+Par défaut, l'entraînement utilise les **cinq dernières années** et un horizon d'**une semaine, soit 5 séances de bourse** (`--horizon-sessions 5`). Vous pouvez modifier ces valeurs dans le formulaire ou avec les options `--start` et `--horizon-sessions`.
 
 Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
 
@@ -51,7 +53,7 @@ Le tableau de bord backend utilise des onglets et des formulaires modifiables po
 
 - **Entraîner** : source de données, période, modèles, folds, seuil et actualités ;
 - **Prédiction** : modèle, source, période et sortie CSV ;
-- **Backtest IA** : capital, mode, seuil, folds, modèles et actualités ;
+- **Backtest IA** : capital, mode, seuil, folds, horizon en séances, stop suiveur ATR, modèles et actualités ;
 - **Backtest tendance** : capital, risque, limites de position, ATR, frais, slippage et liquidité ;
 - **Données** : actualisation du CSV financier ;
 - **Actualités** : collecte quotidienne des articles.
@@ -168,7 +170,7 @@ bourse-prediction predict \
   --output predictions.csv
 ```
 
-La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne la prochaine seance de marche :
+La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne la prochaine semaine, soit 5 seances de marche :
 
 - `hausse` si `probability_hausse >= 0,65` ;
 - `baisse` si `probability_baisse >= 0,65` ;
@@ -198,9 +200,9 @@ bourse-prediction backtest \
   --output-dir artifacts/backtest-long
 ```
 
-Le backtest utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. Chaque jour, la valeur courante du portefeuille est repartie egalement entre les positions actives. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv` et `signals.csv`.
+Le backtest IA utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. La cible est le rendement à **5 séances**. Chaque signal est exécuté au close de sa date. Une position est vendue à la 5e séance ou plus tôt si le **stop suiveur ATR** est touché ; par défaut, le stop est relevé à `plus haut close - 2 × ATR` pour une position longue. Les frais et le slippage sont de 0,1 % par exécution par défaut, avec un maximum de 20 % par position et 60 % investi. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv`, `signals.csv` et `trades.csv`.
 
-Le backtest est virtuel et ne prend pas en compte les frais, le slippage, le financement des positions courtes, la fiscalité ou la liquidité.
+Le backtest reste virtuel : le financement des positions courtes, la fiscalité, la liquidité et l'exécution réelle ne sont pas simulés. La vente automatique concerne uniquement ce portefeuille virtuel.
 
 ## Stratégie tendance/ATR (long-only)
 

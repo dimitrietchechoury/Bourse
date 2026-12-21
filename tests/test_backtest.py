@@ -1,7 +1,11 @@
 import pandas as pd
 import pytest
 
-from bourse_prediction.backtest import backtest_virtual_portfolio, run_backtest
+from bourse_prediction.backtest import (
+    backtest_positions,
+    backtest_virtual_portfolio,
+    run_backtest,
+)
 
 
 def sample_predictions():
@@ -50,3 +54,66 @@ def test_run_backtest_with_market_data(market_data):
     assert summary["initial_capital"] == 1000
     assert len(daily) > 0
     assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+
+
+def position_market_data(closes):
+    dates = pd.bdate_range("2024-01-01", periods=len(closes))
+    close = pd.Series(closes, dtype=float)
+    return pd.DataFrame(
+        {
+            "Date": dates,
+            "ticker": "AAA",
+            "Open": close,
+            "High": close + 1,
+            "Low": close - 1,
+            "Close": close,
+            "Volume": 1000,
+        }
+    )
+
+
+def position_prediction(date):
+    return pd.DataFrame(
+        {
+            "Date": [date],
+            "ticker": ["AAA"],
+            "signal": ["hausse"],
+            "next_return": [0.0],
+        }
+    )
+
+
+def test_position_backtest_exits_after_five_sessions():
+    market = position_market_data(list(range(100, 120)))
+    dates = market["Date"].drop_duplicates().reset_index(drop=True)
+    _, trades, summary = backtest_positions(
+        position_prediction(dates.iloc[14]),
+        market,
+        horizon_sessions=5,
+        fee_rate=0,
+        slippage_rate=0,
+    )
+    assert len(trades) == 1
+    trade = trades.iloc[0]
+    assert trade["exit_reason"] == "horizon"
+    assert trade["exit_date"] == dates.iloc[19].date().isoformat()
+    assert trade["holding_sessions"] == 5
+    assert summary["horizon_sessions"] == 5
+
+
+def test_position_backtest_exits_at_atr_trailing_stop():
+    closes = [100] * 14 + [110, 111, 112, 100, 99, 98, 97, 96, 95, 94]
+    market = position_market_data(closes)
+    dates = market["Date"].drop_duplicates().reset_index(drop=True)
+    _, trades, _ = backtest_positions(
+        position_prediction(dates.iloc[14]),
+        market,
+        horizon_sessions=5,
+        atr_multiple=0.1,
+        fee_rate=0,
+        slippage_rate=0,
+    )
+    assert len(trades) == 1
+    trade = trades.iloc[0]
+    assert trade["exit_reason"] == "atr_stop"
+    assert trade["holding_sessions"] == 1
