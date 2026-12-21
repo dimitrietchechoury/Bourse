@@ -97,3 +97,10 @@ def test_signals_are_long_only_at_75_percent():
         np.array([0.80, 0.20, 0.75, 0.74]), threshold=0.75
     )
     assert signals.tolist() == ["hausse", "neutre", "hausse", "neutre"]
+
+
+def test_predict_requires_retrained_artifact(market_data):
+    artifact = train_model(market_data, n_splits=3)
+    artifact.pop("target_return")
+    with pytest.raises(ValueError, match="reentra"):
+        predict_latest(artifact, market_data)

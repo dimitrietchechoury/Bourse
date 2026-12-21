@@ -538,9 +538,13 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
     if not required.issubset(artifact):
         raise ValueError("L'artefact du modele est incomplet")
 
+    if "horizon_sessions" not in artifact or "target_return" not in artifact:
+        raise ValueError(
+            "Ce modele doit etre reentraîne avec un horizon d'une seance et une cible de +2 %."
+        )
     feature_columns = list(artifact["feature_columns"])
-    horizon_sessions = int(artifact.get("horizon_sessions", 1))
-    target_return = float(artifact.get("target_return", DEFAULT_TARGET_RETURN))
+    horizon_sessions = int(artifact["horizon_sessions"])
+    target_return = float(artifact["target_return"])
     featured = add_technical_features(
         data, horizon_sessions=horizon_sessions, target_return=target_return
     )
