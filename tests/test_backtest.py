@@ -94,7 +94,6 @@ def test_position_backtest_exits_after_five_sessions():
         market,
         horizon_sessions=5,
         take_profit_return=None,
-        stop_loss_return=None,
         fee_rate=0,
         slippage_rate=0,
     )
@@ -116,7 +115,6 @@ def test_position_backtest_exits_at_atr_trailing_stop():
         horizon_sessions=5,
         atr_multiple=0.1,
         take_profit_return=None,
-        stop_loss_return=None,
         fee_rate=0,
         slippage_rate=0,
     )
@@ -145,26 +143,3 @@ def test_position_backtest_takes_profit_at_one_point_five_percent():
     assert trade["exit_price"] == pytest.approx(101.5)
     assert trade["holding_sessions"] == 1
     assert summary["take_profit_return"] == 0.015
-
-
-def test_position_backtest_stops_loss_at_two_percent():
-    closes = [100] * 15 + [98, 97]
-    market = position_market_data(closes)
-    dates = market["Date"].drop_duplicates().reset_index(drop=True)
-    _, trades, summary = backtest_positions(
-        position_prediction(dates.iloc[14]),
-        market,
-        horizon_sessions=5,
-        atr_multiple=5.0,
-        take_profit_return=0.015,
-        stop_loss_return=0.02,
-        fee_rate=0,
-        slippage_rate=0,
-    )
-    assert len(trades) == 1
-    trade = trades.iloc[0]
-    assert trade["exit_reason"] == "stop_loss"
-    assert trade["exit_date"] == dates.iloc[15].date().isoformat()
-    assert trade["exit_price"] == pytest.approx(98)
-    assert trade["holding_sessions"] == 1
-    assert summary["stop_loss_return"] == 0.02

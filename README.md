@@ -53,7 +53,7 @@ Le tableau de bord backend utilise des onglets et des formulaires modifiables po
 
 - **Entraîner** : source de données, période, modèles, folds, seuil et actualités ;
 - **Prédiction** : modèle, source, période et sortie CSV ;
-- **Backtest IA** : capital, mode, seuil, folds, horizon en séances, prise de profit à +1,5 %, stop loss à -2 %, stop suiveur ATR, modèles et actualités ;
+- **Backtest IA** : capital, mode, seuil, folds, horizon en séances, prise de profit à +1,5 %, stop suiveur ATR, modèles et actualités ;
 - **Backtest tendance** : capital, risque, limites de position, ATR, frais, slippage et liquidité ;
 - **Données** : actualisation du CSV financier ;
 - **Actualités** : collecte quotidienne des articles.
@@ -191,7 +191,7 @@ bourse-prediction backtest \
   --output-dir artifacts/backtest-long
 ```
 
-Le backtest IA utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. La cible est un **rendement supérieur à 1,75 % au prochain jour de bourse**, avec un signal `hausse` uniquement si `expected_return > 0,0175` et `probability_hausse > 0,70`. Chaque signal est exécuté au close de sa date. Une position est vendue dès que le gain atteint **+1,5 %** (`take_profit`) ou que la perte atteint **-2 %** (`stop_loss`), au plus tard au prochain jour de bourse ou plus tôt si le **stop suiveur ATR** est touché ; par défaut, le stop est relevé à `plus haut close - 2 × ATR`. Les frais et le slippage sont de 0,1 % par exécution par défaut, avec un maximum de 20 % par position et 60 % investi. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv`, `signals.csv` et `trades.csv`. Les paramètres `--take-profit` et `--stop-loss` règlent les sorties (+1,5 % et -2 % par défaut) ; leur valeur à 0 les désactive.
+Le backtest IA utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. La cible est un **rendement supérieur à 1,75 % au prochain jour de bourse**, avec un signal `hausse` uniquement si `expected_return > 0,0175` et `probability_hausse > 0,70`. Chaque signal est exécuté au close de sa date. Une position est vendue dès que le gain atteint **+1,5 %** (`take_profit`), au plus tard au prochain jour de bourse ou plus tôt si le **stop suiveur ATR** est touché ; par défaut, le stop est relevé à `plus haut close - 2 × ATR`. Les frais et le slippage sont de 0,1 % par exécution par défaut, avec un maximum de 20 % par position et 60 % investi. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv`, `signals.csv` et `trades.csv`. Le paramètre `--take-profit` règle le gain de sortie (+1,5 % par défaut) ; `--take-profit 0` le désactive.
 
 Le backtest reste virtuel : aucune position courte n'est générée ; la fiscalité, la liquidité et l'exécution réelle ne sont pas simulées. La vente automatique concerne uniquement ce portefeuille virtuel.
 

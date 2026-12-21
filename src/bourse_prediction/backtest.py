@@ -14,7 +14,6 @@ from bourse_prediction.model import DEFAULT_CONFIDENCE_THRESHOLD, nested_walk_fo
 
 MODES = {"long", "long-short"}
 DEFAULT_TAKE_PROFIT_RETURN = 0.015
-DEFAULT_STOP_LOSS_RETURN = 0.02
 
 
 def backtest_virtual_portfolio(
@@ -105,7 +104,6 @@ def backtest_positions(
     max_position_fraction: float = 0.20,
     max_invested_fraction: float = 0.60,
     take_profit_return: float | None = DEFAULT_TAKE_PROFIT_RETURN,
-    stop_loss_return: float | None = DEFAULT_STOP_LOSS_RETURN,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     if initial_capital <= 0:
         raise ValueError("Le capital initial doit etre strictement positif")
@@ -123,8 +121,6 @@ def backtest_positions(
         raise ValueError("max_invested_fraction doit etre dans ]0, 1]")
     if take_profit_return is not None and not 0 <= take_profit_return < 1:
         raise ValueError("take_profit_return doit etre dans [0, 1[ ou etre None")
-    if stop_loss_return is not None and not 0 <= stop_loss_return < 1:
-        raise ValueError("stop_loss_return doit etre dans [0, 1[ ou etre None")
 
     required_predictions = {"Date", "ticker", "signal"}
     missing = required_predictions.difference(predictions.columns)
@@ -277,12 +273,6 @@ def backtest_positions(
                 take_profit = execution_price * (1 + take_profit_return)
             else:
                 take_profit = execution_price * (1 - take_profit_return)
-        stop_loss = None
-        if stop_loss_return:
-            if direction == 1:
-                stop_loss = execution_price * (1 - stop_loss_return)
-            else:
-                stop_loss = execution_price * (1 + stop_loss_return)
         positions[ticker] = {
             "direction": direction,
             "shares": shares,
@@ -291,7 +281,6 @@ def backtest_positions(
             "entry_fee": fee,
             "stop": stop,
             "take_profit": take_profit,
-            "stop_loss": stop_loss,
             "highest_close": execution_price,
             "lowest_close": execution_price,
             "last_price": float(row["Close"]),
@@ -327,30 +316,12 @@ def backtest_positions(
                     )
                     new_stop = position["lowest_close"] + atr_multiple * atr
                     position["stop"] = min(position["stop"], new_stop)
-            atr_stop = float(position["stop"])
-            stop_loss = position.get("stop_loss")
             if position["direction"] == 1:
-                effective_stop = (
-                    atr_stop if stop_loss is None else max(atr_stop, stop_loss)
-                )
-                stopped = row["Low"] <= effective_stop
-                stop_reason = (
-                    "stop_loss"
-                    if stop_loss is not None and stop_loss >= atr_stop
-                    else "atr_stop"
-                )
+                stopped = row["Low"] <= position["stop"]
             else:
-                effective_stop = (
-                    atr_stop if stop_loss is None else min(atr_stop, stop_loss)
-                )
-                stopped = row["High"] >= effective_stop
-                stop_reason = (
-                    "stop_loss"
-                    if stop_loss is not None and stop_loss <= atr_stop
-                    else "atr_stop"
-                )
+                stopped = row["High"] >= position["stop"]
             if stopped:
-                execute_exit(ticker, effective_stop, date, stop_reason)
+                execute_exit(ticker, float(position["stop"]), date, "atr_stop")
                 exited_today.add(ticker)
                 continue
             take_profit = position.get("take_profit")
@@ -445,7 +416,6 @@ def backtest_positions(
         "horizon_sessions": horizon_sessions,
         "target_return": target_return,
         "take_profit_return": take_profit_return,
-        "stop_loss_return": stop_loss_return,
         "atr_multiple": atr_multiple,
         "trades": int(len(trades_frame)),
         "positions": int(len(trades_frame)),
@@ -475,7 +445,6 @@ def run_backtest(
     max_invested_fraction: float = 0.60,
     return_trades: bool = False,
     take_profit_return: float | None = DEFAULT_TAKE_PROFIT_RETURN,
-    stop_loss_return: float | None = DEFAULT_STOP_LOSS_RETURN,
 ) -> tuple:
     predictions = nested_walk_forward_predictions(
         data,
@@ -499,7 +468,6 @@ def run_backtest(
         max_position_fraction=max_position_fraction,
         max_invested_fraction=max_invested_fraction,
         take_profit_return=take_profit_return,
-        stop_loss_return=stop_loss_return,
     )
     if return_trades:
         return predictions, daily, trades, summary

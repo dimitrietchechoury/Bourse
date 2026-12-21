@@ -4,7 +4,6 @@ import sys
 from pathlib import Path
 
 from bourse_prediction.backtest import (
-    DEFAULT_STOP_LOSS_RETURN,
     DEFAULT_TAKE_PROFIT_RETURN,
     run_backtest,
     save_backtest,
@@ -168,12 +167,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=DEFAULT_TAKE_PROFIT_RETURN,
         help="Gain de prise de profit (0,015 = 1,5 % ; 0 desactive)",
-    )
-    backtest_parser.add_argument(
-        "--stop-loss",
-        type=float,
-        default=DEFAULT_STOP_LOSS_RETURN,
-        help="Perte maximale avant vente (0,02 = 2 % ; 0 desactive)",
     )
     backtest_parser.add_argument("--fees", type=float, default=0.001)
     backtest_parser.add_argument("--slippage", type=float, default=0.001)
@@ -431,7 +424,6 @@ def main(argv: list[str] | None = None) -> int:
                 max_position_fraction=args.max_position,
                 max_invested_fraction=args.max_invested,
                 take_profit_return=args.take_profit,
-                stop_loss_return=args.stop_loss,
                 return_trades=True,
             )
             save_backtest(args.output_dir, predictions, daily, summary, trades=trades)

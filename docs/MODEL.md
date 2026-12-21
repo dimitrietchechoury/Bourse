@@ -118,7 +118,7 @@ Le backtest ne sélectionne donc pas le modele en utilisant les résultats du fo
 - Mode `long` : seul un signal `hausse` cree une position longue ; les autres signaux ne creent pas de position.
 - Aucun signal `baisse` n'est genere ; meme en mode `long-short`, seules les positions longues sont prises.
 - Les positions sont entrees au close de la date du signal et conservees pendant une seance par defaut.
-- Une sortie automatique a lieu des que le gain atteint **+1,5 %** (`take_profit`) ou que la perte atteint **-2 %** (`stop_loss`), au prochain jour de bourse ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes ; le stop loss fixe de -2 % est combiné à cette barriere.
+- Une sortie automatique a lieu des que le gain atteint **+1,5 %** (`take_profit`), au prochain jour de bourse ou plus tot si le stop suiveur ATR est touche. Pour une position longue, le stop initial est `entree - 2 × ATR`, puis relevée avec les plus hauts closes.
 - Les frais et le slippage sont inclus, avec une taille maximale de 20 % par position et 60 % investi par defaut.
 - Le benchmark est un portefeuille a poids egal reequilibre chaque jour.
 

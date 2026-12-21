@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from bourse_prediction.backtest import DEFAULT_STOP_LOSS_RETURN, DEFAULT_TAKE_PROFIT_RETURN
+from bourse_prediction.backtest import DEFAULT_TAKE_PROFIT_RETURN
 from bourse_prediction.cli import main as cli_main
 from bourse_prediction.daily import get_daily_bets
 from bourse_prediction.data import default_training_start
@@ -267,13 +267,6 @@ with backend_tabs[2]:
             step=0.5,
             key="backtest_ml_take_profit",
         )
-        stop_loss_pct = st.number_input(
-            "Stop loss (%)",
-            min_value=0.0,
-            value=DEFAULT_STOP_LOSS_RETURN * 100,
-            step=0.5,
-            key="backtest_ml_stop_loss",
-        )
         models = st.multiselect("Modèles", list(MODEL_NAMES), default=list(MODEL_NAMES), key="backtest_ml_models")
         args += [
             "--output-dir", output_dir,
@@ -285,7 +278,6 @@ with backend_tabs[2]:
             "--target-return", str(target_return_pct / 100),
             "--atr-multiple", str(atr_multiple),
             "--take-profit", str(take_profit_pct / 100),
-            "--stop-loss", str(stop_loss_pct / 100),
             "--models", *models,
         ]
         args += refresh_args("backtest_ml") + news_args("backtest_ml")
