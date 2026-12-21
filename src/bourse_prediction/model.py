@@ -4,7 +4,12 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    GradientBoostingClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -50,10 +55,31 @@ def _build_hist_gradient_boosting() -> HistGradientBoostingClassifier:
     )
 
 
+def _build_extra_trees() -> ExtraTreesClassifier:
+    return ExtraTreesClassifier(
+        n_estimators=100,
+        min_samples_leaf=5,
+        class_weight="balanced",
+        random_state=42,
+        n_jobs=-1,
+    )
+
+
+def _build_gradient_boosting() -> GradientBoostingClassifier:
+    return GradientBoostingClassifier(
+        n_estimators=100,
+        learning_rate=0.05,
+        max_depth=3,
+        random_state=42,
+    )
+
+
 MODEL_BUILDERS = {
     "logistic_regression": _build_logistic_regression,
     "random_forest": _build_random_forest,
     "hist_gradient_boosting": _build_hist_gradient_boosting,
+    "extra_trees": _build_extra_trees,
+    "gradient_boosting": _build_gradient_boosting,
 }
 MODEL_NAMES = tuple(MODEL_BUILDERS)
 

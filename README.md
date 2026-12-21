@@ -1,6 +1,6 @@
 # Bourse Prediction
 
-Outil Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn et Streamlit.
+Outil Python de prediction de la direction des valeurs boursieres a une semaine avec scikit-learn et Streamlit.
 
 > Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 65 % correspond a une probabilite estimee par le modele, pas a une garantie de 65 % de predictions correctes. Aucune performance financière n'est promise.
 
@@ -8,10 +8,10 @@ Outil Python de prediction de la direction des valeurs boursieres a J+1 avec sci
 
 - Recuperation de plusieurs tickers avec `yfinance`, ou import d'un fichier CSV.
 - Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
-- Calcul de 23 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes et calendrier.
-- Comparaison de `LogisticRegression`, `RandomForestClassifier` et `HistGradientBoostingClassifier`, puis selection du meilleur modele.
+- Calcul de 24 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes, calendrier et probabilite historique de hausse sur 21 seances.
+- Comparaison de `LogisticRegression`, `RandomForestClassifier`, `HistGradientBoostingClassifier`, `ExtraTreesClassifier` et `GradientBoostingClassifier`, puis selection du meilleur modele sur la validation.
 - Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,65 par defaut.
-- Interface Streamlit avec un bouton qui affiche les valeurs du jour.
+- Interface Streamlit avec un bouton qui affiche les valeurs a surveiller pour la semaine.
 - Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short, avec selection du modele dans chaque fold externe.
 - Sauvegarde du modele, des metriques de validation et de la comparaison des modeles dans un fichier `joblib`.
 

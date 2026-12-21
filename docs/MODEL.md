@@ -22,9 +22,10 @@ Les features sont calculees par ticker avec des donnees disponibles a la date `t
 - largeur et position dans les Bandes de Bollinger a 20 seances ;
 - amplitude haute/basse, position du close dans l'amplitude et ecart open/close ;
 - variation et ratio du volume par rapport a sa moyenne a 20 seances ;
-- representations cycliques du jour de la semaine et du mois.
+- representations cycliques du jour de la semaine et du mois ;
+- probabilite historique de hausse sur 21 seances, calculee uniquement a partir des jours precedents.
 
-Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs infinies sont converties en valeurs manquantes.
+La feature `historical_up_probability_21d` est la proportion de jours haussiers parmi les 21 rendements journaliers precedents, decalez d'un jour pour eviter toute fuite. Les features initiales insuffisantes sont exclues de l'entrainement. Les valeurs infinies sont converties en valeurs manquantes.
 
 ## Univers d'ETF
 
@@ -57,7 +58,7 @@ Chaque candidat combine :
 
 - une standardisation des features numeriques avec `StandardScaler` ;
 - un encodage one-hot du ticker avec `OneHotEncoder` ;
-- un estimateur : `LogisticRegression`, `RandomForestClassifier` ou `HistGradientBoostingClassifier`.
+- un estimateur : `LogisticRegression`, `RandomForestClassifier`, `HistGradientBoostingClassifier`, `ExtraTreesClassifier` ou `GradientBoostingClassifier`.
 
 ## Validation chronologique
 

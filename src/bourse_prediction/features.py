@@ -29,6 +29,7 @@ FEATURE_COLUMNS = [
     "day_of_week_cos",
     "month_sin",
     "month_cos",
+    "historical_up_probability_21d",
 ]
 
 NEWS_CATEGORIES = ["finance", "economie", "politique"]
@@ -138,6 +139,14 @@ def add_technical_features(
     featured["month_cos"] = np.cos(2 * np.pi * month / 12)
 
     grouped = featured.groupby("ticker", sort=False)
+    daily_return = grouped["Close"].pct_change(fill_method=None)
+    up_day = (daily_return > 0).astype(float).mask(daily_return.isna())
+    featured["historical_up_probability_21d"] = up_day.groupby(
+        featured["ticker"], sort=False
+    ).transform(
+        lambda values: values.shift(1).rolling(window=21, min_periods=21).mean()
+    )
+
     previous_close = grouped["Close"].shift(1)
     true_range = pd.concat(
         [

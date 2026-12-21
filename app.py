@@ -37,7 +37,7 @@ include_general_news = st.checkbox(
     value=True,
 )
 st.caption(
-    "Entraînement par défaut : 23 features techniques, actualité, cinq dernières années et horizon d'une semaine (5 séances)."
+    "Entraînement par défaut : 24 features techniques, actualité, cinq dernières années et horizon d'une semaine (5 séances)."
 )
 
 

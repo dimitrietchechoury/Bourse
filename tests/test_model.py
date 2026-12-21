@@ -79,3 +79,9 @@ def test_nested_walk_forward_tracks_selected_model(market_data):
     assert set(predictions["model_name"]).issubset(
         {"logistic_regression", "random_forest"}
     )
+
+
+def test_additional_classifiers_are_registered():
+    from bourse_prediction.model import MODEL_NAMES
+
+    assert {"extra_trees", "gradient_boosting"}.issubset(MODEL_NAMES)
