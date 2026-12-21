@@ -37,7 +37,7 @@ include_general_news = st.checkbox(
     value=True,
 )
 st.caption(
-    "Entraînement par défaut : rendement de plus de 2 % au lendemain avec probabilité d'au moins 75 %, univers mondial liquide de 437 titres."
+    "Entraînement par défaut : rendement estimé de plus de 2 % au lendemain, probabilité d'au moins 75 % pour dépasser 2 %, univers mondial liquide de 437 titres."
 )
 
 
@@ -148,7 +148,10 @@ if st.button("Afficher les valeurs à surveiller pour le lendemain", type="prima
             skip_missing=universe == "global_liquid",
         )
         if bets.empty:
-            st.info("Aucune valeur avec un signal de confiance d'au moins 75 % pour le lendemain.")
+            st.info(
+                "Aucune valeur ne remplit les deux conditions pour le lendemain : "
+                "rendement estimé supérieur à 2 % et probabilité d'au moins 75 %."
+            )
         else:
             st.subheader("Valeurs à surveiller pour la prochaine séance")
             st.dataframe(bets, width="stretch", hide_index=True)
@@ -195,7 +198,7 @@ with backend_tabs[0]:
             "Horizon (séances)", min_value=1, value=DEFAULT_HORIZON_SESSIONS, step=1, key="train_horizon"
         )
         target_return_pct = st.number_input(
-            "Rendement minimal (%)",
+            "Rendement cible et estimé minimal (%)",
             min_value=0.0,
             value=DEFAULT_TARGET_RETURN * 100,
             step=0.5,
@@ -247,7 +250,7 @@ with backend_tabs[2]:
             "Horizon (séances)", min_value=1, value=DEFAULT_HORIZON_SESSIONS, step=1, key="backtest_ml_horizon"
         )
         target_return_pct = st.number_input(
-            "Rendement minimal (%)",
+            "Rendement cible et estimé minimal (%)",
             min_value=0.0,
             value=DEFAULT_TARGET_RETURN * 100,
             step=0.5,

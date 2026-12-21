@@ -6,16 +6,22 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import (
     ExtraTreesClassifier,
+    ExtraTreesRegressor,
     GradientBoostingClassifier,
+    GradientBoostingRegressor,
     HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
     RandomForestClassifier,
+    RandomForestRegressor,
 )
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import (
     accuracy_score,
     balanced_accuracy_score,
     brier_score_loss,
     log_loss,
+    mean_absolute_error,
+    mean_squared_error,
 )
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.pipeline import Pipeline
@@ -75,6 +81,47 @@ def _build_gradient_boosting() -> GradientBoostingClassifier:
     )
 
 
+def _build_ridge() -> Ridge:
+    return Ridge(alpha=1.0)
+
+
+def _build_random_forest_regressor() -> RandomForestRegressor:
+    return RandomForestRegressor(
+        n_estimators=100,
+        min_samples_leaf=5,
+        random_state=42,
+        n_jobs=-1,
+    )
+
+
+def _build_hist_gradient_boosting_regressor() -> HistGradientBoostingRegressor:
+    return HistGradientBoostingRegressor(
+        max_iter=100,
+        learning_rate=0.05,
+        max_leaf_nodes=15,
+        l2_regularization=1.0,
+        random_state=42,
+    )
+
+
+def _build_extra_trees_regressor() -> ExtraTreesRegressor:
+    return ExtraTreesRegressor(
+        n_estimators=100,
+        min_samples_leaf=5,
+        random_state=42,
+        n_jobs=-1,
+    )
+
+
+def _build_gradient_boosting_regressor() -> GradientBoostingRegressor:
+    return GradientBoostingRegressor(
+        n_estimators=100,
+        learning_rate=0.05,
+        max_depth=3,
+        random_state=42,
+    )
+
+
 MODEL_BUILDERS = {
     "logistic_regression": _build_logistic_regression,
     "random_forest": _build_random_forest,
@@ -84,19 +131,30 @@ MODEL_BUILDERS = {
 }
 MODEL_NAMES = tuple(MODEL_BUILDERS)
 
+REGRESSION_BUILDERS = {
+    "ridge": _build_ridge,
+    "random_forest": _build_random_forest_regressor,
+    "hist_gradient_boosting": _build_hist_gradient_boosting_regressor,
+    "extra_trees": _build_extra_trees_regressor,
+    "gradient_boosting": _build_gradient_boosting_regressor,
+}
+REGRESSION_MODEL_NAMES = tuple(REGRESSION_BUILDERS)
+CLASSIFIER_TO_REGRESSION = {
+    "logistic_regression": "ridge",
+    "random_forest": "random_forest",
+    "hist_gradient_boosting": "hist_gradient_boosting",
+    "extra_trees": "extra_trees",
+    "gradient_boosting": "gradient_boosting",
+}
+
 
 def _validate_threshold(threshold: float) -> None:
     if not 0.5 <= threshold < 1.0:
         raise ValueError("Le seuil de confiance doit etre dans l'intervalle [0.5, 1.0[")
 
 
-def build_pipeline(
-    feature_columns: list[str],
-    model_name: str = "logistic_regression",
-) -> Pipeline:
-    if model_name not in MODEL_BUILDERS:
-        raise ValueError(f"Modele inconnu : {model_name}. Choix : {', '.join(MODEL_NAMES)}")
-    preprocessor = ColumnTransformer(
+def _build_preprocessor(feature_columns: list[str]) -> ColumnTransformer:
+    return ColumnTransformer(
         [
             ("numeric", StandardScaler(), feature_columns),
             (
@@ -106,10 +164,35 @@ def build_pipeline(
             ),
         ]
     )
+
+
+def build_pipeline(
+    feature_columns: list[str],
+    model_name: str = "logistic_regression",
+) -> Pipeline:
+    if model_name not in MODEL_BUILDERS:
+        raise ValueError(f"Modele inconnu : {model_name}. Choix : {', '.join(MODEL_NAMES)}")
     return Pipeline(
         [
-            ("preprocessor", preprocessor),
+            ("preprocessor", _build_preprocessor(feature_columns)),
             ("classifier", MODEL_BUILDERS[model_name]()),
+        ]
+    )
+
+
+def build_regression_pipeline(
+    feature_columns: list[str],
+    model_name: str = "ridge",
+) -> Pipeline:
+    if model_name not in REGRESSION_BUILDERS:
+        raise ValueError(
+            f"Modele de regression inconnu : {model_name}. "
+            f"Choix : {', '.join(REGRESSION_MODEL_NAMES)}"
+        )
+    return Pipeline(
+        [
+            ("preprocessor", _build_preprocessor(feature_columns)),
+            ("regressor", REGRESSION_BUILDERS[model_name]()),
         ]
     )
 
@@ -121,16 +204,28 @@ def _probability_up(pipeline: Pipeline, features: pd.DataFrame) -> np.ndarray:
     return pipeline.predict_proba(features)[:, classes.index(1)]
 
 
+def _predict_expected_return(pipeline: Pipeline, features: pd.DataFrame) -> np.ndarray:
+    return np.asarray(pipeline.predict(features), dtype=float)
+
+
 def signals_from_probabilities(
     probability_up: np.ndarray,
     threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    expected_return: np.ndarray | None = None,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> tuple[np.ndarray, np.ndarray]:
     _validate_threshold(threshold)
     probability_up = np.asarray(probability_up, dtype=float)
     probability_down = 1 - probability_up
     confidence = np.maximum(probability_up, probability_down)
+    eligible = probability_up >= threshold
+    if expected_return is not None:
+        expected_return = np.asarray(expected_return, dtype=float)
+        if expected_return.shape != probability_up.shape:
+            raise ValueError("Les rendements estimes et probabilites doivent avoir la meme forme")
+        eligible &= expected_return > target_return
     signals = np.full(probability_up.shape, "neutre", dtype=object)
-    signals[probability_up >= threshold] = "hausse"
+    signals[eligible] = "hausse"
     return signals, confidence
 
 
@@ -162,16 +257,25 @@ def evaluate_predictions(
     y_true: np.ndarray,
     probability_up: np.ndarray,
     threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+    expected_return: np.ndarray | None = None,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> dict:
     _validate_threshold(threshold)
     y_true = np.asarray(y_true, dtype=int)
     probability_up = np.asarray(probability_up, dtype=float)
     if y_true.shape != probability_up.shape or y_true.size == 0:
         raise ValueError("Les targets et probabilites doivent avoir la meme forme non vide")
+    if expected_return is not None:
+        expected_return = np.asarray(expected_return, dtype=float)
+        if expected_return.shape != probability_up.shape:
+            raise ValueError("Les rendements estimes et probabilites doivent avoir la meme forme")
 
     predicted = (probability_up >= 0.5).astype(int)
     confidence = np.maximum(probability_up, 1 - probability_up)
-    confident = confidence >= threshold
+    if expected_return is None:
+        confident = confidence >= threshold
+    else:
+        confident = (probability_up >= threshold) & (expected_return > target_return)
     probabilities = np.column_stack([1 - probability_up, probability_up])
     metrics = {
         "rows": int(y_true.size),
@@ -192,6 +296,11 @@ def evaluate_predictions(
         ),
         "mean_confidence": float(confidence.mean()),
     }
+    if expected_return is not None:
+        metrics["expected_return_mean"] = float(expected_return.mean())
+        metrics["expected_return_above_target"] = float(
+            (expected_return > target_return).mean()
+        )
     metrics["selective_score"] = (
         metrics["confident_accuracy"] * metrics["coverage"]
         if metrics["confident_accuracy"] is not None
@@ -200,12 +309,31 @@ def evaluate_predictions(
     return metrics
 
 
+def evaluate_expected_returns(
+    y_true: np.ndarray,
+    expected_return: np.ndarray,
+) -> dict:
+    y_true = np.asarray(y_true, dtype=float)
+    expected_return = np.asarray(expected_return, dtype=float)
+    if y_true.shape != expected_return.shape or y_true.size == 0:
+        raise ValueError("Les rendements reels et estimes doivent avoir la meme forme non vide")
+    return {
+        "rows": int(y_true.size),
+        "mean_absolute_error": float(mean_absolute_error(y_true, expected_return)),
+        "root_mean_squared_error": float(
+            np.sqrt(mean_squared_error(y_true, expected_return))
+        ),
+        "bias": float((expected_return - y_true).mean()),
+    }
+
+
 def _walk_forward_dataset(
     dataset: pd.DataFrame,
     feature_columns: list[str],
     threshold: float,
     n_splits: int,
     model_name: str,
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> pd.DataFrame:
     _validate_threshold(threshold)
     if n_splits < 2:
@@ -219,6 +347,7 @@ def _walk_forward_dataset(
     dates = dataset["Date"]
     target_dates = dataset["target_date"]
     validation_parts = []
+    regression_name = CLASSIFIER_TO_REGRESSION[model_name]
 
     for train_index, test_index in TimeSeriesSplit(n_splits=n_splits).split(unique_dates):
         train_dates = unique_dates[train_index]
@@ -234,11 +363,28 @@ def _walk_forward_dataset(
         pipeline = build_pipeline(feature_columns, model_name=model_name)
         pipeline.fit(features.loc[train_mask], target.loc[train_mask])
         probability_up = _probability_up(pipeline, features.loc[test_mask])
-        signals, confidence = signals_from_probabilities(probability_up, threshold)
+        regressor = build_regression_pipeline(
+            feature_columns, model_name=regression_name
+        )
+        regressor.fit(
+            features.loc[train_mask],
+            dataset.loc[train_mask, "next_return"].astype(float),
+        )
+        expected_return = _predict_expected_return(
+            regressor, features.loc[test_mask]
+        )
+        signals, confidence = signals_from_probabilities(
+            probability_up,
+            threshold,
+            expected_return=expected_return,
+            target_return=target_return,
+        )
         part = dataset.loc[test_mask, ["Date", "ticker", "target", "next_return"]].copy()
         part["model_name"] = model_name
+        part["regression_model_name"] = regression_name
         part["probability_up"] = probability_up
         part["probability_down"] = 1 - probability_up
+        part["expected_return"] = expected_return
         part["confidence"] = confidence
         part["signal"] = signals
         validation_parts.append(part)
@@ -263,6 +409,7 @@ def _walk_forward(
         threshold=threshold,
         n_splits=n_splits,
         model_name=model_name,
+        target_return=target_return,
     )
     return validation, dataset, feature_columns
 
@@ -297,9 +444,13 @@ def _build_artifact(
     model_comparison: list[dict] | None = None,
     horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
     target_return: float = DEFAULT_TARGET_RETURN,
+    regressor: Pipeline | None = None,
+    regression_model_name: str | None = None,
+    regression_metrics: dict | None = None,
 ) -> dict:
     artifact = {
         "pipeline": pipeline,
+        "regressor": regressor,
         "feature_columns": feature_columns,
         "categorical_columns": ["ticker"],
         "threshold": threshold,
@@ -308,7 +459,9 @@ def _build_artifact(
         "target_return": target_return,
         "model_type": model_name,
         "model_name": model_name,
+        "regression_model_name": regression_model_name,
         "metrics": metrics,
+        "regression_metrics": regression_metrics or {},
         "tickers": sorted(dataset["ticker"].unique().tolist()),
         "training_rows": int(len(dataset)),
         "training_start": dataset["Date"].min().isoformat(),
@@ -340,11 +493,22 @@ def train_model(
         validation["target"].to_numpy(),
         validation["probability_up"].to_numpy(),
         threshold=threshold,
+        expected_return=validation["expected_return"].to_numpy(),
+        target_return=target_return,
+    )
+    regression_metrics = evaluate_expected_returns(
+        validation["next_return"].to_numpy(),
+        validation["expected_return"].to_numpy(),
     )
     features = dataset[feature_columns + ["ticker"]]
     target = dataset["target"].astype(int)
     final_pipeline = build_pipeline(feature_columns, model_name=model_name)
     final_pipeline.fit(features, target)
+    regression_name = CLASSIFIER_TO_REGRESSION[model_name]
+    regressor = build_regression_pipeline(
+        feature_columns, model_name=regression_name
+    )
+    regressor.fit(features, dataset["next_return"].astype(float))
     return _build_artifact(
         final_pipeline,
         dataset,
@@ -355,6 +519,9 @@ def train_model(
         metrics,
         horizon_sessions=horizon_sessions,
         target_return=target_return,
+        regressor=regressor,
+        regression_model_name=regression_name,
+        regression_metrics=regression_metrics,
     )
 
 
@@ -364,6 +531,7 @@ def _compare_on_dataset(
     threshold: float,
     n_splits: int,
     model_names: list[str],
+    target_return: float = DEFAULT_TARGET_RETURN,
 ) -> list[dict]:
     results = []
     for model_name in model_names:
@@ -373,16 +541,24 @@ def _compare_on_dataset(
             threshold=threshold,
             n_splits=n_splits,
             model_name=model_name,
+            target_return=target_return,
         )
         metrics = evaluate_predictions(
             validation["target"].to_numpy(),
             validation["probability_up"].to_numpy(),
             threshold=threshold,
+            expected_return=validation["expected_return"].to_numpy(),
+            target_return=target_return,
+        )
+        regression_metrics = evaluate_expected_returns(
+            validation["next_return"].to_numpy(),
+            validation["expected_return"].to_numpy(),
         )
         results.append(
             {
                 "model_name": model_name,
                 "metrics": metrics,
+                "regression_metrics": regression_metrics,
                 "validation": validation,
             }
         )
@@ -393,11 +569,13 @@ def _select_best_result(results: list[dict]) -> dict:
     def selection_key(result: dict) -> tuple:
         metrics = result["metrics"]
         balanced_accuracy = metrics["balanced_accuracy"]
+        regression_metrics = result.get("regression_metrics", {})
         return (
             metrics["selective_score"],
             balanced_accuracy if balanced_accuracy is not None else -1.0,
             metrics["coverage"],
             -metrics["log_loss"],
+            -regression_metrics.get("root_mean_squared_error", 0.0),
         )
 
     return max(results, key=selection_key)
@@ -421,9 +599,14 @@ def compare_models(
         threshold=threshold,
         n_splits=n_splits,
         model_names=names,
+        target_return=target_return,
     )
     return [
-        {"model_name": result["model_name"], "metrics": result["metrics"]}
+        {
+            "model_name": result["model_name"],
+            "metrics": result["metrics"],
+            "regression_metrics": result["regression_metrics"],
+        }
         for result in results
     ]
 
@@ -446,6 +629,7 @@ def train_best_model(
         threshold=threshold,
         n_splits=n_splits,
         model_names=names,
+        target_return=target_return,
     )
     best = _select_best_result(results)
     model_name = best["model_name"]
@@ -453,8 +637,17 @@ def train_best_model(
     target = dataset["target"].astype(int)
     final_pipeline = build_pipeline(feature_columns, model_name=model_name)
     final_pipeline.fit(features, target)
+    regression_name = CLASSIFIER_TO_REGRESSION[model_name]
+    regressor = build_regression_pipeline(
+        feature_columns, model_name=regression_name
+    )
+    regressor.fit(features, dataset["next_return"].astype(float))
     comparison = [
-        {"model_name": result["model_name"], "metrics": result["metrics"]}
+        {
+            "model_name": result["model_name"],
+            "metrics": result["metrics"],
+            "regression_metrics": result["regression_metrics"],
+        }
         for result in results
     ]
     return _build_artifact(
@@ -468,6 +661,9 @@ def train_best_model(
         model_comparison=comparison,
         horizon_sessions=horizon_sessions,
         target_return=target_return,
+        regressor=regressor,
+        regression_model_name=regression_name,
+        regression_metrics=best["regression_metrics"],
     )
 
 
@@ -515,17 +711,34 @@ def nested_walk_forward_predictions(
             threshold=threshold,
             n_splits=inner_folds,
             model_names=names,
+            target_return=target_return,
         )
         best = _select_best_result(results)
         model_name = best["model_name"]
         pipeline = build_pipeline(feature_columns, model_name=model_name)
         pipeline.fit(features.loc[train_mask], target.loc[train_mask])
         probability_up = _probability_up(pipeline, features.loc[test_mask])
-        signals, confidence = signals_from_probabilities(probability_up, threshold)
+        regression_name = CLASSIFIER_TO_REGRESSION[model_name]
+        regressor = build_regression_pipeline(
+            feature_columns, model_name=regression_name
+        )
+        regressor.fit(
+            features.loc[train_mask],
+            dataset.loc[train_mask, "next_return"].astype(float),
+        )
+        expected_return = _predict_expected_return(regressor, features.loc[test_mask])
+        signals, confidence = signals_from_probabilities(
+            probability_up,
+            threshold,
+            expected_return=expected_return,
+            target_return=target_return,
+        )
         part = dataset.loc[test_mask, ["Date", "ticker", "target", "next_return"]].copy()
         part["model_name"] = model_name
+        part["regression_model_name"] = regression_name
         part["probability_up"] = probability_up
         part["probability_down"] = 1 - probability_up
+        part["expected_return"] = expected_return
         part["confidence"] = confidence
         part["signal"] = signals
         validation_parts.append(part)
@@ -538,9 +751,14 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
     if not required.issubset(artifact):
         raise ValueError("L'artefact du modele est incomplet")
 
-    if "horizon_sessions" not in artifact or "target_return" not in artifact:
+    if (
+        "horizon_sessions" not in artifact
+        or "target_return" not in artifact
+        or artifact.get("regressor") is None
+    ):
         raise ValueError(
-            "Ce modele doit etre reentraîne avec un horizon d'une seance et une cible de +2 %."
+            "Ce modele doit etre reentraîne avec un horizon d'une seance, une cible de +2 % "
+            "et un rendement estime."
         )
     feature_columns = list(artifact["feature_columns"])
     horizon_sessions = int(artifact["horizon_sessions"])
@@ -560,8 +778,14 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
     latest = valid.sort_values("Date").groupby("ticker", sort=False).tail(1).copy()
     features = latest[feature_columns + ["ticker"]]
     probability_up = _probability_up(artifact["pipeline"], features)
+    expected_return = _predict_expected_return(artifact["regressor"], features)
     threshold = float(artifact["threshold"])
-    signals, confidence = signals_from_probabilities(probability_up, threshold)
+    signals, confidence = signals_from_probabilities(
+        probability_up,
+        threshold,
+        expected_return=expected_return,
+        target_return=target_return,
+    )
 
     records = []
     for index, (_, row) in enumerate(latest.iterrows()):
@@ -578,6 +802,7 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
                 "confidence": float(confidence[index]),
                 "probability_hausse": prob_up,
                 "probability_baisse": prob_down,
+                "expected_return": float(expected_return[index]),
             }
         )
 

@@ -12,13 +12,15 @@ def test_get_daily_bets_returns_only_confident_signals(market_data, tmp_path):
 
     bets = get_daily_bets(model_path, data=market_data)
     predictions = predict_latest(artifact, market_data)
-    expected = predictions[predictions["signal"] != "neutre"].sort_values(
+    expected = predictions[predictions["signal"] == "hausse"].sort_values(
         ["signal", "ticker"]
     ).reset_index(drop=True)
 
     pd.testing.assert_frame_equal(bets, expected)
     assert set(bets["signal"]).issubset({"hausse"})
     assert (bets["confidence"] >= 0.75).all()
+    assert (bets["probability_hausse"] >= 0.75).all()
+    assert (bets["expected_return"] > 0.02).all()
 
 
 def test_get_daily_bets_rejects_unknown_universe(market_data, tmp_path):

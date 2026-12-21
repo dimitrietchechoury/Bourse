@@ -89,7 +89,10 @@ def _artifact_needs_news(artifact: dict) -> bool:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bourse-prediction",
-        description="Prediction d'une hausse de plus de 2 % au lendemain avec probabilite d'au moins 75 %",
+        description=(
+            "Prediction d'une hausse de plus de 2 % au lendemain avec rendement estime "
+            "superieur a 2 % et probabilite d'au moins 75 %"
+        ),
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -333,6 +336,7 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "model": args.output,
                     "selected_model": artifact["model_name"],
+                    "selected_regression_model": artifact.get("regression_model_name"),
                     "requested_start": training_start,
                     "training_start": artifact["training_start"],
                     "feature_count": len(artifact["feature_columns"]),
@@ -340,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
                     "news_history_warning": news_history_warning,
                     "model_comparison": artifact["model_comparison"],
                     "metrics": artifact["metrics"],
+                    "regression_metrics": artifact.get("regression_metrics", {}),
                 },
                 ensure_ascii=False,
                 indent=2,

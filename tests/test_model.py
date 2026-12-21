@@ -32,6 +32,9 @@ def test_train_predict_and_save_model(market_data, tmp_path):
     assert artifact["horizon_sessions"] == 1
     assert artifact["target_return"] == 0.02
     assert artifact["threshold"] == 0.75
+    assert artifact["regressor"] is not None
+    assert artifact["regression_model_name"] == "ridge"
+    assert artifact["regression_metrics"]["rows"] > 0
     assert set(artifact["tickers"]) == {"AAA", "BBB"}
 
     predictions = predict_latest(artifact, market_data)
@@ -47,6 +50,9 @@ def test_train_predict_and_save_model(market_data, tmp_path):
     )
     confident = predictions[predictions["signal"] != "neutre"]
     assert (confident["confidence"] >= 0.75).all()
+    assert (confident["probability_hausse"] >= 0.75).all()
+    assert (confident["expected_return"] > 0.02).all()
+    assert "expected_return" in predictions.columns
 
     model_path = tmp_path / "model.joblib"
     save_model(artifact, model_path)
@@ -84,10 +90,13 @@ def test_nested_walk_forward_tracks_selected_model(market_data):
     )
 
 
-def test_additional_classifiers_are_registered():
-    from bourse_prediction.model import MODEL_NAMES
+def test_additional_classifiers_and_regressors_are_registered():
+    from bourse_prediction.model import MODEL_NAMES, REGRESSION_MODEL_NAMES
 
     assert {"extra_trees", "gradient_boosting"}.issubset(MODEL_NAMES)
+    assert {"ridge", "extra_trees", "gradient_boosting"}.issubset(
+        REGRESSION_MODEL_NAMES
+    )
 
 
 def test_signals_are_long_only_at_75_percent():
@@ -99,8 +108,25 @@ def test_signals_are_long_only_at_75_percent():
     assert signals.tolist() == ["hausse", "neutre", "hausse", "neutre"]
 
 
+def test_signals_require_expected_return_and_probability():
+    from bourse_prediction.model import signals_from_probabilities
+
+    signals, _ = signals_from_probabilities(
+        np.array([0.80, 0.80, 0.75, 0.75]),
+        threshold=0.75,
+        expected_return=np.array([0.03, 0.02, 0.01, 0.04]),
+        target_return=0.02,
+    )
+    assert signals.tolist() == ["hausse", "neutre", "neutre", "hausse"]
+
+
 def test_predict_requires_retrained_artifact(market_data):
     artifact = train_model(market_data, n_splits=3)
     artifact.pop("target_return")
+    with pytest.raises(ValueError, match="reentra"):
+        predict_latest(artifact, market_data)
+
+    artifact = train_model(market_data, n_splits=3)
+    artifact.pop("regressor")
     with pytest.raises(ValueError, match="reentra"):
         predict_latest(artifact, market_data)

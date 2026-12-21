@@ -54,6 +54,9 @@ def test_run_backtest_with_market_data(market_data):
     assert summary["initial_capital"] == 1000
     assert len(daily) > 0
     assert set(predictions["signal"]).issubset({"hausse", "neutre"})
+    confident = predictions[predictions["signal"] == "hausse"]
+    assert (confident["probability_up"] >= 0.75).all()
+    assert (confident["expected_return"] > 0.02).all()
 
 
 def position_market_data(closes):

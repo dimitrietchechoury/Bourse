@@ -40,5 +40,5 @@ def get_daily_bets(
     if news_data is not None:
         data = add_news_features(data, news_data)
     predictions = predict_latest(artifact, data)
-    bets = predictions[predictions["signal"] != "neutre"].copy()
+    bets = predictions[predictions["signal"] == "hausse"].copy()
     return bets.sort_values(["signal", "ticker"]).reset_index(drop=True)
