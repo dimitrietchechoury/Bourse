@@ -34,13 +34,24 @@ def _add_news_arguments(parser: argparse.ArgumentParser) -> None:
         default=True,
         help="Actualise le CSV d'actualités avant utilisation",
     )
+    parser.add_argument(
+        "--general-news",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Collecte aussi les flux RSS finance, économie et politique",
+    )
 
 
-def _load_news_data(path: str | None, refresh: bool, tickers: list[str]):
+def _load_news_data(
+    path: str | None,
+    refresh: bool,
+    tickers: list[str],
+    include_general: bool = True,
+):
     if not path:
         return None
     if refresh:
-        return update_news_csv(path, tickers)
+        return update_news_csv(path, tickers, include_general=include_general)
     return load_news_csv(path)
 
 
@@ -136,6 +147,12 @@ def build_parser() -> argparse.ArgumentParser:
     news_parser.add_argument("--data", required=True, help="Chemin du CSV d'actualités")
     news_parser.add_argument("--tickers", nargs="+", help="Tickers yfinance")
     news_parser.add_argument("--universe", choices=list(UNIVERSES), help="Univers d'ETF prédéfini")
+    news_parser.add_argument(
+        "--general-news",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Collecte aussi les flux RSS finance, économie et politique",
+    )
 
     _add_news_arguments(train_parser)
     _add_news_arguments(predict_parser)
@@ -159,10 +176,21 @@ def main(argv: list[str] | None = None) -> int:
         path = Path(args.data)
         tickers = resolve_tickers(args.tickers, args.universe)
         if tickers is None:
-            if not path.exists():
-                parser.error("--tickers est requis si le CSV d'actualités n'existe pas")
-            tickers = load_news_csv(path)["ticker"].unique().tolist()
-        updated = update_news_csv(path, tickers)
+            if path.exists():
+                tickers = [
+                    ticker
+                    for ticker in load_news_csv(path)["ticker"].unique().tolist()
+                    if ticker != "ALL"
+                ]
+            elif not args.general_news:
+                parser.error(
+                    "--tickers est requis si le CSV d'actualités n'existe pas"
+                )
+            else:
+                tickers = []
+        updated = update_news_csv(
+            path, tickers, include_general=args.general_news
+        )
         print(
             json.dumps(
                 {
@@ -212,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
             args.news_data,
             args.news_refresh,
             data["ticker"].unique().tolist(),
+            include_general=args.general_news,
         )
         if news_data is not None:
             data = add_news_features(data, news_data)
@@ -268,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.news_data,
                 args.news_refresh,
                 data["ticker"].unique().tolist(),
+                include_general=args.general_news,
             )
             if news_data is not None:
                 data = add_news_features(data, news_data)
@@ -309,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         args.news_data,
         args.news_refresh,
         data["ticker"].unique().tolist(),
+        include_general=args.general_news,
     )
     if news_data is not None:
         data = add_news_features(data, news_data)

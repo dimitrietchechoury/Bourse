@@ -137,3 +137,30 @@ def test_cli_trend_backtest_csv(market_data, tmp_path, capsys):
     assert (output_dir / "daily.csv").exists()
     assert (output_dir / "trades.csv").exists()
     assert (output_dir / "summary.json").exists()
+
+
+def test_cli_news_update_collects_general_news(tmp_path, monkeypatch, capsys):
+    calls = {}
+
+    def fake_update(path, tickers, include_general=False):
+        calls["tickers"] = tickers
+        calls["include_general"] = include_general
+        return pd.DataFrame(
+            {
+                "ticker": ["AAA", "ALL"],
+                "Date": pd.to_datetime(["2024-01-02", "2024-01-02"]),
+            }
+        )
+
+    monkeypatch.setattr("bourse_prediction.cli.update_news_csv", fake_update)
+    assert main(
+        [
+            "news-update",
+            "--data",
+            str(tmp_path / "news.csv"),
+            "--tickers",
+            "AAA",
+        ]
+    ) == 0
+    assert calls == {"tickers": ["AAA"], "include_general": True}
+    capsys.readouterr()

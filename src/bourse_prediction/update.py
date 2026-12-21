@@ -16,6 +16,7 @@ def update_model(
     tickers: list[str] | None = None,
     news_path: str | Path | None = None,
     include_news: bool = True,
+    include_general_news: bool = True,
     start: str | None = None,
     end: str | None = None,
     threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
@@ -30,7 +31,9 @@ def update_model(
 
     data = download_market_data(tickers, start=start, end=end)
     if include_news and news_path:
-        update_news_csv(news_path, tickers)
+        update_news_csv(
+            news_path, tickers, include_general=include_general_news
+        )
         news_data = load_news_csv(news_path)
         data = add_news_features(data, news_data)
 

@@ -31,12 +31,12 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers ou un univers prédéfini. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `all`, qui regroupe tous les tickers connus du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
 
 Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
 
 ```bash
-bourse-prediction train --universe extended --output artifacts/model.joblib
+bourse-prediction train --universe all --output artifacts/model.joblib
 ```
 
 Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
@@ -85,7 +85,8 @@ Plusieurs univers sont disponibles avec `--universe` :
 - `core` : SPY, QQQ, DIA, IWM, VTI ;
 - `global` : SPY, QQQ, VTI, VEA, VWO ;
 - `sectors` : XLK, XLF, XLE, XLV, XLI ;
-- `extended` : les 12 ETF combinant indices, marché total, international et secteurs.
+- `extended` : les 12 ETF combinant indices, marché total, international et secteurs ;
+- `all` : tous les tickers connus du projet, utilisés par défaut dans l’application.
 
 Exemple de backtest avec l'univers élargi :
 
@@ -101,19 +102,19 @@ L'option est disponible avec `train`, `predict`, `backtest`, `news-update` et da
 
 ## Actualités quotidiennes
 
-Collectez et stockez les actualités des tickers :
+Collectez et stockez les actualités des tickers et les flux RSS généraux finance, économie et politique :
 
 ```bash
 bourse-prediction news-update \
   --data data/news.csv \
-  --tickers AAPL MSFT
+  --universe all
 ```
 
-La commande fusionne les articles sans doublons. Six features sont calculées à partir des titres : nombre d'articles à 1, 5 et 21 jours et sentiment à 1, 5 et 21 jours. Le sentiment est un score lexical simple entre -1 et 1. Pour éviter toute fuite temporelle, les features à la date `t` utilisent uniquement l'actualité jusqu'à `t-1`.
+La commande fusionne les articles sans doublons. Les articles généraux utilisent le ticker `ALL` et sont répliqués sur chaque ticker lors de la création des features. Six features de base sont calculées à partir des titres : nombre d'articles à 1, 5 et 21 jours et sentiment à 1, 5 et 21 jours. Six features supplémentaires suivent le nombre et le sentiment des articles à 5 jours pour chaque catégorie `finance`, `economie` et `politique`. Le sentiment est un score lexical simple entre -1 et 1. Pour éviter toute fuite temporelle, les features à la date `t` utilisent uniquement l'actualité jusqu'à `t-1`.
 
-Utilisez `--news-data data/news.csv` avec `train`, `predict` ou le backtest IA. L'actualisation du fichier est automatique par défaut ; `--no-news-refresh` la désactive pour les tests hors ligne. Planifiez `news-update` chaque jour avec `cron` ou GitHub Actions pour constituer progressivement un historique.
+Utilisez `--news-data data/news.csv` avec `train`, `predict` ou le backtest IA. L'actualisation du fichier et la collecte RSS générale sont automatiques par défaut ; `--no-news-refresh` et `--no-general-news` les désactivent pour les tests hors ligne ou une collecte limitée aux tickers. L'onglet **Actualités** de l'interface et le bouton de réentraînement utilisent ces mêmes sources. Planifiez `news-update` chaque jour avec `cron` ou GitHub Actions pour constituer progressivement un historique.
 
-**Limite importante :** `yfinance` ne fournit que peu d'articles récents, pas une archive historique complète. Un backtest sur plusieurs années avec des actualités n'est donc pas encore représentatif. Pour une évaluation fiable, il faut accumuler les articles chaque jour ou utiliser une source historique.
+**Limite importante :** `yfinance` et les flux RSS ne fournissent que peu d'articles récents, pas une archive historique complète. Un backtest sur plusieurs années avec des actualités n'est donc pas encore représentatif. Pour une évaluation fiable, il faut accumuler les articles chaque jour ou utiliser une source historique.
 
 ## Entrainement et comparaison des modèles
 

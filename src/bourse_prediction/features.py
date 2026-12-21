@@ -29,6 +29,8 @@ FEATURE_COLUMNS = [
     "month_cos",
 ]
 
+NEWS_CATEGORIES = ["finance", "economie", "politique"]
+
 NEWS_FEATURE_COLUMNS = [
     "news_count_1d",
     "news_count_5d",
@@ -36,6 +38,8 @@ NEWS_FEATURE_COLUMNS = [
     "news_sentiment_1d",
     "news_sentiment_5d",
     "news_sentiment_21d",
+] + [f"news_count_{category}_5d" for category in NEWS_CATEGORIES] + [
+    f"news_sentiment_{category}_5d" for category in NEWS_CATEGORIES
 ]
 
 

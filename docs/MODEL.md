@@ -31,20 +31,23 @@ Les univers prédéfinis sont :
 - `core` : SPY, QQQ, DIA, IWM, VTI ;
 - `global` : SPY, QQQ, VTI, VEA, VWO ;
 - `sectors` : XLK, XLF, XLE, XLV, XLI ;
-- `extended` : SPY, QQQ, DIA, IWM, VTI, VEA, VWO, XLK, XLF, XLE, XLV, XLI.
+- `extended` : SPY, QQQ, DIA, IWM, VTI, VEA, VWO, XLK, XLF, XLE, XLV, XLI ;
+- `all` : tous les tickers connus du projet, utilisé par défaut.
 
 Ces ETF répliquent des indices boursiers ; ils ne sont pas les indices eux-mêmes. L'univers `extended` augmente le nombre de positions possibles, mais la corrélation entre ETF, les frais et le drawdown doivent être examinés dans le backtest. Un univers plus large ne garantit pas un rendement supérieur.
 
 ## Actualités et sentiment
 
-La commande `news-update` collecte les articles `yfinance` et les stocke dans un CSV sans doublons. Six features sont ajoutées aux features techniques :
+La commande `news-update` collecte les articles `yfinance` et, par défaut, les flux RSS généraux de finance, économie et politique. Les articles sont stockés dans un CSV sans doublons avec une colonne `category`. Les articles généraux ont le ticker `ALL` et sont répliqués sur chaque ticker du portefeuille. Douze features sont ajoutées aux features techniques :
 
 - `news_count_1d`, `news_count_5d`, `news_count_21d` ;
-- `news_sentiment_1d`, `news_sentiment_5d`, `news_sentiment_21d`.
+- `news_sentiment_1d`, `news_sentiment_5d`, `news_sentiment_21d` ;
+- `news_count_finance_5d`, `news_count_economie_5d`, `news_count_politique_5d` ;
+- `news_sentiment_finance_5d`, `news_sentiment_economie_5d`, `news_sentiment_politique_5d`.
 
-Le sentiment est calculé avec un lexique simple de mots positifs et négatifs dans les titres, normalisé entre -1 et 1. Les features sont décalées d'un jour calendaire : à la date `t`, elles utilisent uniquement l'actualité jusqu'à `t-1`, ce qui évite d'utiliser l'actualité du jour pour prédire le lendemain.
+Le sentiment est calculé avec un lexique simple de mots positifs et négatifs dans les titres, normalisé entre -1 et 1. Les features sont décalées d'un jour calendaire : à la date `t`, elles utilisent uniquement l'actualité jusqu'à `t-1`, ce qui évite d'utiliser l'actualité du jour pour prédire le lendemain. Les features d'actualités sont incluses automatiquement dans l'entraînement, la prédiction, le backtest IA et la mise à jour du modèle.
 
-La collecte `yfinance` ne couvre que peu d'articles récents. Pour une validation historique robuste, il faut accumuler les actualités chaque jour ou utiliser une source d'archive. Le sentiment lexical est une feature simple et ne remplace pas une analyse d'actualité avancée.
+La collecte `yfinance` et les flux RSS ne couvrent que peu d'articles récents. Pour une validation historique robuste, il faut accumuler les actualités chaque jour ou utiliser une source d'archive. Le sentiment lexical est une feature simple et ne remplace pas une analyse d'actualité avancée.
 
 ## Pipeline scikit-learn
 

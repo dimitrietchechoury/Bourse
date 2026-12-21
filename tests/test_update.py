@@ -30,8 +30,9 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
         calls["tickers"] = tickers
         return market_data
 
-    def fake_update_news(path, tickers):
+    def fake_update_news(path, tickers, include_general=False):
         calls["news_tickers"] = tickers
+        calls["include_general"] = include_general
         news.to_csv(path, index=False)
         return news
 
@@ -58,5 +59,6 @@ def test_update_model_updates_news_trains_and_saves(market_data, tmp_path, monke
     assert artifact["model_name"] == "fake"
     assert calls["tickers"] == ["AAA"]
     assert calls["news_tickers"] == ["AAA"]
+    assert calls["include_general"] is True
     assert set(NEWS_FEATURE_COLUMNS).issubset(calls["columns"])
     assert model_path.exists()
