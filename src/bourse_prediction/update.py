@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from bourse_prediction.data import download_market_data
+from bourse_prediction.data import default_training_start, download_market_data
+from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS, DEFAULT_TARGET_RETURN
 from bourse_prediction.model import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     load_model,
@@ -22,6 +23,9 @@ def update_model(
     threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
     n_splits: int = 5,
     model_names: list[str] | None = None,
+    horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
+    skip_missing: bool = False,
 ) -> dict:
     if tickers is None:
         if Path(model_path).exists():
@@ -29,7 +33,13 @@ def update_model(
         if not tickers:
             tickers = get_universe(DEFAULT_UNIVERSE)
 
-    data = download_market_data(tickers, start=start, end=end)
+    training_start = start or default_training_start()
+    if skip_missing:
+        data = download_market_data(
+            tickers, start=training_start, end=end, skip_missing=True
+        )
+    else:
+        data = download_market_data(tickers, start=training_start, end=end)
     if include_news and news_path:
         update_news_csv(
             news_path, tickers, include_general=include_general_news
@@ -42,6 +52,8 @@ def update_model(
         threshold=threshold,
         n_splits=n_splits,
         model_names=model_names,
+        horizon_sessions=horizon_sessions,
+        target_return=target_return,
     )
     save_model(artifact, model_path)
     return artifact

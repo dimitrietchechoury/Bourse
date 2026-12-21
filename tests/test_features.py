@@ -4,7 +4,7 @@ import pandas as pd
 from bourse_prediction.features import FEATURE_COLUMNS, add_technical_features
 
 
-def test_target_uses_next_session_return(market_data):
+def test_target_uses_next_session_and_two_percent_threshold(market_data):
     featured = add_technical_features(market_data)
     values = featured[featured["ticker"] == "AAA"].reset_index(drop=True)
     expected = values["Close"].shift(-1) / values["Close"] - 1
@@ -15,7 +15,18 @@ def test_target_uses_next_session_return(market_data):
         check_names=False,
     )
     assert pd.isna(values["target"].iloc[-1])
-    assert values["target"].iloc[0] == int(expected.iloc[0] > 0)
+    assert values["target"].iloc[0] == int(expected.iloc[0] > 0.02)
+
+
+def test_historical_up_probability_uses_previous_days(market_data):
+    featured = add_technical_features(market_data)
+    values = featured[featured["ticker"] == "AAA"].reset_index(drop=True)
+    daily_return = values["Close"].pct_change(fill_method=None)
+    expected = (daily_return > 0).astype(float).mask(daily_return.isna())
+    expected = expected.shift(1).rolling(window=21, min_periods=21).mean()
+    pd.testing.assert_series_equal(
+        values["historical_up_probability_21d"], expected, check_names=False
+    )
 
 
 def test_features_contain_no_infinite_values(market_data):

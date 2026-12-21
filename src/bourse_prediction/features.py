@@ -3,6 +3,9 @@ import pandas as pd
 
 from bourse_prediction.data import validate_market_data
 
+DEFAULT_HORIZON_SESSIONS = 1
+DEFAULT_TARGET_RETURN = 0.02
+
 FEATURE_COLUMNS = [
     "return_1d",
     "return_5d",
@@ -27,6 +30,7 @@ FEATURE_COLUMNS = [
     "day_of_week_cos",
     "month_sin",
     "month_cos",
+    "historical_up_probability_21d",
 ]
 
 NEWS_CATEGORIES = ["finance", "economie", "politique"]
@@ -73,7 +77,15 @@ def _diff(data: pd.DataFrame, column: str, periods: int = 1) -> pd.Series:
     )
 
 
-def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
+def add_technical_features(
+    data: pd.DataFrame,
+    horizon_sessions: int = DEFAULT_HORIZON_SESSIONS,
+    target_return: float = DEFAULT_TARGET_RETURN,
+) -> pd.DataFrame:
+    if horizon_sessions < 1:
+        raise ValueError("L'horizon doit etre superieur ou egal a une seance")
+    if target_return < 0:
+        raise ValueError("Le rendement cible doit etre positif ou nul")
     validate_market_data(data)
     featured = data.copy()
     featured["Date"] = pd.to_datetime(featured["Date"])
@@ -132,13 +144,34 @@ def add_technical_features(data: pd.DataFrame) -> pd.DataFrame:
     featured["month_cos"] = np.cos(2 * np.pi * month / 12)
 
     grouped = featured.groupby("ticker", sort=False)
-    featured["target_date"] = grouped["Date"].shift(-1)
-    next_close = grouped["Close"].shift(-1)
+    daily_return = grouped["Close"].pct_change(fill_method=None)
+    up_day = (daily_return > 0).astype(float).mask(daily_return.isna())
+    featured["historical_up_probability_21d"] = up_day.groupby(
+        featured["ticker"], sort=False
+    ).transform(
+        lambda values: values.shift(1).rolling(window=21, min_periods=21).mean()
+    )
+
+    previous_close = grouped["Close"].shift(1)
+    true_range = pd.concat(
+        [
+            featured["High"] - featured["Low"],
+            (featured["High"] - previous_close).abs(),
+            (featured["Low"] - previous_close).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
+    featured["atr_14"] = true_range.groupby(featured["ticker"], sort=False).transform(
+        lambda values: values.rolling(window=14, min_periods=14).mean()
+    )
+
+    featured["target_date"] = grouped["Date"].shift(-horizon_sessions)
+    next_close = grouped["Close"].shift(-horizon_sessions)
     featured["next_return"] = next_close / close - 1
-    featured["target"] = (featured["next_return"] > 0).astype("Int64")
+    featured["target"] = (featured["next_return"] > target_return).astype("Int64")
     featured.loc[featured["next_return"].isna(), "target"] = pd.NA
 
-    columns_to_clean = FEATURE_COLUMNS + [
+    columns_to_clean = FEATURE_COLUMNS + ["atr_14"] + [
         column for column in NEWS_FEATURE_COLUMNS if column in featured.columns
     ]
     featured[columns_to_clean] = featured[columns_to_clean].replace([np.inf, -np.inf], np.nan)

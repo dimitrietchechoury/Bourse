@@ -4,7 +4,14 @@ import sys
 from pathlib import Path
 
 from bourse_prediction.backtest import run_backtest, save_backtest
-from bourse_prediction.data import download_market_data, load_csv, update_csv
+from bourse_prediction.data import (
+    default_training_start,
+    download_market_data,
+    filter_market_data_by_date,
+    load_csv,
+    update_csv,
+)
+from bourse_prediction.features import DEFAULT_HORIZON_SESSIONS, DEFAULT_TARGET_RETURN
 from bourse_prediction.model import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     MODEL_NAMES,
@@ -42,6 +49,24 @@ def _add_news_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_horizon_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--horizon-sessions",
+        type=int,
+        default=DEFAULT_HORIZON_SESSIONS,
+        help="Horizon de prediction en seances de bourse (5 par defaut)",
+    )
+
+
+def _add_target_return_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--target-return",
+        type=float,
+        default=DEFAULT_TARGET_RETURN,
+        help="Rendement minimal vise pour le signal hausse (0,02 = 2 %)",
+    )
+
+
 def _load_news_data(
     path: str | None,
     refresh: bool,
@@ -64,7 +89,10 @@ def _artifact_needs_news(artifact: dict) -> bool:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bourse-prediction",
-        description="Prediction de la direction des valeurs boursieres a J+1",
+        description=(
+            "Prediction d'une hausse de plus de 2 % au lendemain avec rendement estime "
+            "superieur a 2 % et probabilite d'au moins 75 %"
+        ),
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -87,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Actualise le CSV avant l'entrainement",
     )
 
-    predict_parser = subparsers.add_parser("predict", help="Produire les signaux du prochain jour")
+    predict_parser = subparsers.add_parser("predict", help="Produire les signaux a l'horizon du modele")
     predict_source = predict_parser.add_mutually_exclusive_group()
     predict_source.add_argument("--data", help="Chemin d'un fichier CSV OHLCV")
     predict_source.add_argument("--tickers", nargs="+", help="Tickers yfinance")
@@ -121,7 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
     backtest_parser.add_argument("--end", help="Date de fin exclusive YYYY-MM-DD")
     backtest_parser.add_argument("--output-dir", default="artifacts/backtest")
     backtest_parser.add_argument("--capital", type=float, default=1000.0)
-    backtest_parser.add_argument("--mode", choices=["long", "long-short"], default="long-short")
+    backtest_parser.add_argument("--mode", choices=["long", "long-short"], default="long")
     backtest_parser.add_argument("--threshold", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD)
     backtest_parser.add_argument("--folds", type=int, default=5)
     backtest_parser.add_argument("--models", nargs="+", choices=list(MODEL_NAMES))
@@ -154,18 +182,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="Collecte aussi les flux RSS finance, économie et politique",
     )
 
+    _add_horizon_argument(train_parser)
+    _add_horizon_argument(backtest_parser)
+    _add_target_return_argument(train_parser)
+    _add_target_return_argument(backtest_parser)
     _add_news_arguments(train_parser)
     _add_news_arguments(predict_parser)
     _add_news_arguments(backtest_parser)
     return parser
 
 
-def _load_csv_data(path: str, default_ticker: str | None, refresh: bool):
+def _load_csv_data(
+    path: str,
+    default_ticker: str | None,
+    refresh: bool,
+    start: str | None = None,
+    end: str | None = None,
+    skip_missing: bool = False,
+):
     data = load_csv(path, default_ticker=default_ticker)
     if refresh:
         tickers = data["ticker"].unique().tolist()
-        data = update_csv(path, tickers, default_ticker=default_ticker)
-    return data
+        if skip_missing:
+            data = update_csv(
+                path,
+                tickers,
+                end=end,
+                default_ticker=default_ticker,
+                skip_missing=True,
+            )
+        elif end is None:
+            data = update_csv(path, tickers, default_ticker=default_ticker)
+        else:
+            data = update_csv(path, tickers, end=end, default_ticker=default_ticker)
+    return filter_market_data_by_date(data, start=start, end=end)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -212,7 +262,16 @@ def main(argv: list[str] | None = None) -> int:
             if not path.exists():
                 parser.error("--tickers est requis si le CSV n'existe pas")
             tickers = load_csv(path, default_ticker=args.ticker)["ticker"].unique().tolist()
-        updated = update_csv(path, tickers, end=args.end, default_ticker=args.ticker)
+        if args.universe == "global_liquid":
+            updated = update_csv(
+                path,
+                tickers,
+                end=args.end,
+                default_ticker=args.ticker,
+                skip_missing=True,
+            )
+        else:
+            updated = update_csv(path, tickers, end=args.end, default_ticker=args.ticker)
         print(
             json.dumps(
                 {
@@ -228,27 +287,48 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "train":
+        training_start = args.start or default_training_start()
         if args.data:
-            data = _load_csv_data(args.data, args.ticker, args.refresh)
+            data = _load_csv_data(
+                args.data,
+                args.ticker,
+                args.refresh,
+                start=training_start,
+                end=args.end,
+                skip_missing=args.universe == "global_liquid",
+            )
         else:
             data = download_market_data(
                 resolve_tickers(args.tickers, args.universe),
-                start=args.start,
+                start=training_start,
                 end=args.end,
+                skip_missing=args.universe == "global_liquid",
             )
+        news_path = args.news_data or (None if args.data else "data/news.csv")
         news_data = _load_news_data(
-            args.news_data,
+            news_path,
             args.news_refresh,
             data["ticker"].unique().tolist(),
             include_general=args.general_news,
         )
+        news_history_start = None
+        news_history_warning = None
         if news_data is not None:
+            if not news_data.empty:
+                news_history_start = news_data["Date"].min().date().isoformat()
+                if news_history_start > training_start:
+                    news_history_warning = (
+                        "L'historique des actualites ne couvre pas toute la periode "
+                        "d'entrainement demandee."
+                    )
             data = add_news_features(data, news_data)
         artifact = train_best_model(
             data,
             threshold=args.threshold,
             n_splits=args.folds,
             model_names=args.models,
+            horizon_sessions=args.horizon_sessions,
+            target_return=args.target_return,
         )
         save_model(artifact, args.output)
         print(
@@ -256,8 +336,15 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "model": args.output,
                     "selected_model": artifact["model_name"],
+                    "selected_regression_model": artifact.get("regression_model_name"),
+                    "requested_start": training_start,
+                    "training_start": artifact["training_start"],
+                    "feature_count": len(artifact["feature_columns"]),
+                    "news_history_start": news_history_start,
+                    "news_history_warning": news_history_warning,
                     "model_comparison": artifact["model_comparison"],
                     "metrics": artifact["metrics"],
+                    "regression_metrics": artifact.get("regression_metrics", {}),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -266,13 +353,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "backtest":
+        backtest_start = args.start or (
+            default_training_start() if args.universe == "global_liquid" else None
+        )
         if args.data:
-            data = _load_csv_data(args.data, args.ticker, args.refresh)
+            data = _load_csv_data(
+                args.data,
+                args.ticker,
+                args.refresh,
+                start=backtest_start,
+                end=args.end,
+                skip_missing=args.universe == "global_liquid",
+            )
         else:
             data = download_market_data(
                 resolve_tickers(args.tickers, args.universe),
-                start=args.start,
+                start=backtest_start,
                 end=args.end,
+                skip_missing=args.universe == "global_liquid",
             )
 
         if args.strategy == "trend":
@@ -301,15 +399,23 @@ def main(argv: list[str] | None = None) -> int:
             )
             if news_data is not None:
                 data = add_news_features(data, news_data)
-            predictions, daily, summary = run_backtest(
+            predictions, daily, trades, summary = run_backtest(
                 data,
                 initial_capital=args.capital,
                 mode=args.mode,
                 threshold=args.threshold,
                 n_splits=args.folds,
                 model_names=args.models,
+                horizon_sessions=args.horizon_sessions,
+                target_return=args.target_return,
+                atr_multiple=args.atr_multiple,
+                fee_rate=args.fees,
+                slippage_rate=args.slippage,
+                max_position_fraction=args.max_position,
+                max_invested_fraction=args.max_invested,
+                return_trades=True,
             )
-            save_backtest(args.output_dir, predictions, daily, summary)
+            save_backtest(args.output_dir, predictions, daily, summary, trades=trades)
         print(
             json.dumps(
                 {
@@ -323,15 +429,30 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    prediction_start = args.start or (
+        default_training_start() if args.universe == "global_liquid" else None
+    )
     artifact = load_model(args.model)
     if args.data:
         default_ticker = args.ticker
         if default_ticker is None and len(artifact.get("tickers", [])) == 1:
             default_ticker = artifact["tickers"][0]
-        data = _load_csv_data(args.data, default_ticker, args.refresh)
+        data = _load_csv_data(
+            args.data,
+            default_ticker,
+            args.refresh,
+            start=prediction_start,
+            end=args.end,
+            skip_missing=args.universe == "global_liquid",
+        )
     else:
         tickers = resolve_tickers(args.tickers, args.universe) or artifact.get("tickers") or []
-        data = download_market_data(tickers, start=args.start, end=args.end)
+        data = download_market_data(
+            tickers,
+            start=prediction_start,
+            end=args.end,
+            skip_missing=args.universe == "global_liquid",
+        )
 
     if _artifact_needs_news(artifact) and not args.news_data:
         parser.error("Ce modèle utilise l'actualité ; fournissez --news-data")

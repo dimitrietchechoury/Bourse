@@ -1,17 +1,17 @@
 # Bourse Prediction
 
-Outil Python de prediction de la direction des valeurs boursieres a J+1 avec scikit-learn et Streamlit.
+Outil Python de prediction de la hausse des valeurs boursieres au lendemain avec scikit-learn et Streamlit.
 
-> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 65 % correspond a une probabilite estimee par le modele, pas a une garantie de 65 % de predictions correctes. Aucune performance financière n'est promise.
+> Cet outil est destine a l'aide a l'analyse et a la recherche. Le seuil de 75 % correspond a une probabilite estimee par le modele, pas a une garantie de 75 % de predictions correctes. Aucune performance financière n'est promise.
 
 ## Fonctionnalités
 
 - Recuperation de plusieurs tickers avec `yfinance`, ou import d'un fichier CSV.
 - Mise a jour quotidienne des donnees, sans doublons, et actualisation automatique des CSV avant chaque utilisation.
-- Calcul de 23 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes et calendrier.
-- Comparaison de `LogisticRegression`, `RandomForestClassifier` et `HistGradientBoostingClassifier`, puis selection du meilleur modele.
-- Signaux `hausse`, `baisse` ou `neutre` selon un seuil de probabilite configurable, fixé a 0,65 par defaut.
-- Interface Streamlit avec un bouton qui affiche les valeurs du jour.
+- Calcul de 24 features a partir des donnees OHLCV : rendements, volatilites, moyennes mobiles, MACD, RSI, Bandes de Bollinger, volumes, calendrier et probabilite historique de hausse sur 21 seances.
+- Comparaison de `LogisticRegression`, `RandomForestClassifier`, `HistGradientBoostingClassifier`, `ExtraTreesClassifier` et `GradientBoostingClassifier`, avec un régresseur associé pour estimer le rendement, puis selection du meilleur modele sur la validation.
+- Signaux `hausse` ou `neutre` uniquement : le rendement estimé doit être supérieur à 2 % et la probabilité de dépasser 2 % doit être d'au moins 0,75 par defaut.
+- Interface Streamlit avec un bouton qui affiche les valeurs a surveiller pour le lendemain.
 - Backtest d'un portefeuille virtuel de 1 000 € en mode long-only ou long-short, avec selection du modele dans chaque fold externe.
 - Sauvegarde du modele, des metriques de validation et de la comparaison des modeles dans un fichier `joblib`.
 
@@ -31,13 +31,15 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `all`, qui regroupe tous les tickers connus du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. L’application utilise par défaut l’univers `global_liquid`, qui regroupe 437 actions et ETF liquides validés sur plusieurs places mondiales. L’univers `all` conserve les 14 tickers initiaux du projet. Vous pouvez choisir un autre univers prédéfini, sans saisir de tickers manuellement. Le bouton **« Afficher les valeurs à surveiller pour le lendemain »** affiche uniquement les signaux `hausse` qui remplissent les deux conditions : `expected_return > 0,02` et `probability_hausse >= 0,75`. La colonne `prediction_date` indique le prochain jour de bourse. Si aucune valeur ne remplit ces conditions, un message l'indique. Les ventes automatiques sont simulées dans le portefeuille virtuel ; aucun ordre réel n'est placé.
 
 Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
 
 ```bash
 bourse-prediction train --universe all --output artifacts/model.joblib
 ```
+
+Par défaut, l'entraînement utilise les **cinq dernières années**, un horizon d'**une séance** et une cible de **rendement supérieur à 2 %** (`--target-return 0.02`). Le signal `hausse` exige à la fois un rendement estimé supérieur à **2 %** et une probabilité d'au moins **75 %** de dépasser cette cible (`--threshold 0.75`). Vous pouvez modifier ces valeurs dans le formulaire ou avec les options `--start`, `--horizon-sessions`, `--target-return` et `--threshold`.
 
 Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
 
@@ -51,7 +53,7 @@ Le tableau de bord backend utilise des onglets et des formulaires modifiables po
 
 - **Entraîner** : source de données, période, modèles, folds, seuil et actualités ;
 - **Prédiction** : modèle, source, période et sortie CSV ;
-- **Backtest IA** : capital, mode, seuil, folds, modèles et actualités ;
+- **Backtest IA** : capital, mode, seuil, folds, horizon en séances, stop suiveur ATR, modèles et actualités ;
 - **Backtest tendance** : capital, risque, limites de position, ATR, frais, slippage et liquidité ;
 - **Données** : actualisation du CSV financier ;
 - **Actualités** : collecte quotidienne des articles.
@@ -86,7 +88,10 @@ Plusieurs univers sont disponibles avec `--universe` :
 - `global` : SPY, QQQ, VTI, VEA, VWO ;
 - `sectors` : XLK, XLF, XLE, XLV, XLI ;
 - `extended` : les 12 ETF combinant indices, marché total, international et secteurs ;
-- `all` : tous les tickers connus du projet, utilisés par défaut dans l’application.
+- `all` : les 14 tickers initiaux du projet ;
+- `global_liquid` : 437 actions et ETF liquides validés sur plusieurs places mondiales, utilisé par défaut dans l’application.
+
+L’univers `global_liquid` est un ensemble figé construit à partir d'une [base publique de références mondiales](https://github.com/adanos-software/free-ticker-database) et de filtres de prix, de volume et de valeur échangée. Il ne prétend pas couvrir exhaustivement tous les titres cotés dans le monde. Les tickers sans données disponibles sont ignorés lors du téléchargement et signalés dans les attributs du DataFrame.
 
 Exemple de backtest avec l'univers élargi :
 
@@ -127,7 +132,7 @@ bourse-prediction train \
   --output artifacts/model.joblib
 ```
 
-Par defaut, les trois modeles sont comparés avec une validation chronologique. Le meilleur est selectionné selon le `selective_score`, qui combine l'exactitude des signals confiants et leur couverture. Pour limiter la comparaison :
+Par defaut, les cinq classificateurs sont comparés avec une validation chronologique, chacun avec son régresseur associé (`Ridge`, forêts aléatoires, gradient boosting, Extra Trees ou HistGradientBoosting). Le meilleur est selectionné selon le `selective_score`, qui combine l'exactitude des signaux confiants et leur couverture ; l'erreur de régression sert de critère de départage. Pour limiter la comparaison :
 
 ```bash
 bourse-prediction train \
@@ -168,26 +173,14 @@ bourse-prediction predict \
   --output predictions.csv
 ```
 
-La sortie contient la date de reference, le ticker, le signal, la confiance et les probabilites de hausse et de baisse. Le signal concerne la prochaine seance de marche :
+La sortie contient la date de reference, le ticker, le signal, la confiance, les probabilites de hausse et de baisse et le rendement estimé `expected_return`. Le signal concerne le prochain jour de bourse et une hausse de plus de 2 % :
 
-- `hausse` si `probability_hausse >= 0,65` ;
-- `baisse` si `probability_baisse >= 0,65` ;
-- `neutre` sinon.
+- `hausse` si `expected_return > 0,02` **et** `probability_hausse >= 0,75` ;
+- `neutre` sinon, y compris si une seule de ces conditions est remplie ; aucune position courte n'est générée.
 
 ## Backtest du portefeuille virtuel
 
-Portefeuille virtuel de 1 000 €, avec ventes à découvert pour les signaux `baisse` :
-
-```bash
-bourse-prediction backtest \
-  --tickers AAPL MSFT \
-  --start 2015-01-01 \
-  --capital 1000 \
-  --mode long-short \
-  --output-dir artifacts/backtest-long-short
-```
-
-Pour tester uniquement les positions longues :
+Portefeuille virtuel de 1 000 €, avec uniquement des positions longues pour les signaux `hausse` :
 
 ```bash
 bourse-prediction backtest \
@@ -198,9 +191,9 @@ bourse-prediction backtest \
   --output-dir artifacts/backtest-long
 ```
 
-Le backtest utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. Chaque jour, la valeur courante du portefeuille est repartie egalement entre les positions actives. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv` et `signals.csv`.
+Le backtest IA utilise une validation imbriquée : le modele est sélectionné uniquement sur les données d'entraînement de chaque fold externe, puis évalué sur le fold suivant. La cible est un **rendement supérieur à 2 % au prochain jour de bourse**, avec un signal `hausse` uniquement si `expected_return > 0,02` et `probability_hausse >= 0,75`. Chaque signal est exécuté au close de sa date. Une position est vendue au prochain jour de bourse ou plus tôt si le **stop suiveur ATR** est touché ; par défaut, le stop est relevé à `plus haut close - 2 × ATR`. Les frais et le slippage sont de 0,1 % par exécution par défaut, avec un maximum de 20 % par position et 60 % investi. Le benchmark est un portefeuille à poids égal rééquilibré chaque jour. Les fichiers produits sont `summary.json`, `daily.csv`, `signals.csv` et `trades.csv`.
 
-Le backtest est virtuel et ne prend pas en compte les frais, le slippage, le financement des positions courtes, la fiscalité ou la liquidité.
+Le backtest reste virtuel : aucune position courte n'est générée ; la fiscalité, la liquidité et l'exécution réelle ne sont pas simulées. La vente automatique concerne uniquement ce portefeuille virtuel.
 
 ## Stratégie tendance/ATR (long-only)
 
@@ -223,7 +216,7 @@ Les frais et le slippage sont de 0,1 % par exécution par defaut et sont configu
 
 ## Validation
 
-Le modele produit des metriques sur des predictions hors echantillon : exactitude globale, exactitude équilibrée, perte logarithmique, score de Brier, couverture des signals confiants, exactitude parmi ces signals et `selective_score`. Voir [docs/MODEL.md](docs/MODEL.md) pour la methode et les limites.
+Le modele produit des metriques sur des predictions hors echantillon : exactitude globale, exactitude équilibrée, perte logarithmique, score de Brier, couverture des signaux remplissant les deux conditions, exactitude parmi ces signaux et `selective_score`. Les metriques de régression incluent aussi l'erreur absolue moyenne, la racine de l'erreur quadratique moyenne et le biais. Voir [docs/MODEL.md](docs/MODEL.md) pour la methode et les limites.
 
 ## Tests
 

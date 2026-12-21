@@ -15,6 +15,8 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
     assert main(
         [
             "train",
+            "--start",
+            "2021-01-01",
             "--data",
             str(data_path),
             "--no-refresh",
@@ -43,7 +45,8 @@ def test_cli_train_and_predict_csv(market_data, tmp_path, capsys):
     ) == 0
     predictions = pd.read_csv(output_path)
     assert len(predictions) == 2
-    assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
+    assert set(predictions["signal"]).issubset({"hausse", "neutre"})
+    assert "expected_return" in predictions.columns
 
 
 def test_cli_backtest_csv(market_data, tmp_path, capsys):
@@ -90,6 +93,8 @@ def test_cli_train_refreshes_csv_by_default(market_data, tmp_path, monkeypatch, 
     assert main(
         [
             "train",
+            "--start",
+            "2021-01-01",
             "--data",
             str(data_path),
             "--folds",
