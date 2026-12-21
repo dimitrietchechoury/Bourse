@@ -41,6 +41,8 @@ bourse-prediction train --universe extended --output artifacts/model.joblib
 
 Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
 
+Le bouton **« Mettre à jour les données et réentraîner le modèle »** télécharge les dernières données financières, actualise les actualités si la case correspondante est cochée, puis réentraîne et sauvegarde le modèle. Aucun planificateur n'est nécessaire pour déclencher cette mise à jour.
+
 ![Aperçu de l'interface Streamlit](docs/interface-preview.png)
 
 ## Mise à jour quotidienne des données
