@@ -30,6 +30,10 @@ universe = st.selectbox(
     format_func=lambda value: UNIVERSE_LABELS.get(value, value),
 )
 include_news = st.checkbox("Inclure l'actualité dans la mise à jour", value=True)
+include_general_news = st.checkbox(
+    "Collecter aussi l'actualité générale RSS (finance, économie, politique)",
+    value=True,
+)
 
 
 def selected_tickers():
@@ -107,7 +111,17 @@ def news_args(key):
         value=True,
         key=f"{key}_news_refresh",
     )
-    return ["--news-data", path, "--news-refresh" if refresh else "--no-news-refresh"]
+    general = st.checkbox(
+        "Inclure les flux RSS généraux dans l'entraînement",
+        value=True,
+        key=f"{key}_general_news",
+    )
+    return [
+        "--news-data",
+        path,
+        "--news-refresh" if refresh else "--no-news-refresh",
+        "--general-news" if general else "--no-general-news",
+    ]
 
 
 if st.button("Afficher les valeurs à surveiller pour demain", type="primary"):
@@ -140,6 +154,7 @@ if st.button("Mettre à jour les données et réentraîner le modèle"):
                 tickers=selected_tickers(),
                 news_path=news_path if include_news else None,
                 include_news=include_news,
+                include_general_news=include_general_news,
             )
         st.success(f"Modèle mis à jour : {artifact['model_name']}")
         st.write(f"Exactitude de validation : {artifact['metrics']['accuracy']:.1%}")
@@ -281,6 +296,10 @@ with backend_tabs[4]:
             st.error(f"Erreur de mise à jour des données : {exc}")
 
 with backend_tabs[5]:
+    st.write(
+        "Les articles des tickers et les flux généraux finance, économie et politique "
+        "alimentent les features d'actualité du même modèle que les données boursières."
+    )
     with st.form("news_form"):
         news_csv = st.text_input("CSV d'actualités", value="data/news.csv", key="news_csv")
         news_universe = st.selectbox(
@@ -289,11 +308,17 @@ with backend_tabs[5]:
             index=list(UNIVERSES).index(DEFAULT_UNIVERSE),
             key="news_universe",
         )
+        general_news = st.checkbox(
+            "Collecter les actualités générales finance, économie et politique",
+            value=True,
+            key="news_general",
+        )
         submitted = st.form_submit_button("Actualiser les actualités")
     if submitted:
         try:
             args = ["news-update", "--data", news_csv]
             args += ["--universe", news_universe]
+            args += ["--general-news" if general_news else "--no-general-news"]
             with st.spinner("Collecte des actualités en cours..."):
                 output_text = run_cli(args)
             show_json_output(output_text)

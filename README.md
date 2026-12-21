@@ -102,19 +102,19 @@ L'option est disponible avec `train`, `predict`, `backtest`, `news-update` et da
 
 ## Actualités quotidiennes
 
-Collectez et stockez les actualités des tickers :
+Collectez et stockez les actualités des tickers et les flux RSS généraux finance, économie et politique :
 
 ```bash
 bourse-prediction news-update \
   --data data/news.csv \
-  --tickers AAPL MSFT
+  --universe all
 ```
 
-La commande fusionne les articles sans doublons. Six features sont calculées à partir des titres : nombre d'articles à 1, 5 et 21 jours et sentiment à 1, 5 et 21 jours. Le sentiment est un score lexical simple entre -1 et 1. Pour éviter toute fuite temporelle, les features à la date `t` utilisent uniquement l'actualité jusqu'à `t-1`.
+La commande fusionne les articles sans doublons. Les articles généraux utilisent le ticker `ALL` et sont répliqués sur chaque ticker lors de la création des features. Six features de base sont calculées à partir des titres : nombre d'articles à 1, 5 et 21 jours et sentiment à 1, 5 et 21 jours. Six features supplémentaires suivent le nombre et le sentiment des articles à 5 jours pour chaque catégorie `finance`, `economie` et `politique`. Le sentiment est un score lexical simple entre -1 et 1. Pour éviter toute fuite temporelle, les features à la date `t` utilisent uniquement l'actualité jusqu'à `t-1`.
 
-Utilisez `--news-data data/news.csv` avec `train`, `predict` ou le backtest IA. L'actualisation du fichier est automatique par défaut ; `--no-news-refresh` la désactive pour les tests hors ligne. Planifiez `news-update` chaque jour avec `cron` ou GitHub Actions pour constituer progressivement un historique.
+Utilisez `--news-data data/news.csv` avec `train`, `predict` ou le backtest IA. L'actualisation du fichier et la collecte RSS générale sont automatiques par défaut ; `--no-news-refresh` et `--no-general-news` les désactivent pour les tests hors ligne ou une collecte limitée aux tickers. L'onglet **Actualités** de l'interface et le bouton de réentraînement utilisent ces mêmes sources. Planifiez `news-update` chaque jour avec `cron` ou GitHub Actions pour constituer progressivement un historique.
 
-**Limite importante :** `yfinance` ne fournit que peu d'articles récents, pas une archive historique complète. Un backtest sur plusieurs années avec des actualités n'est donc pas encore représentatif. Pour une évaluation fiable, il faut accumuler les articles chaque jour ou utiliser une source historique.
+**Limite importante :** `yfinance` et les flux RSS ne fournissent que peu d'articles récents, pas une archive historique complète. Un backtest sur plusieurs années avec des actualités n'est donc pas encore représentatif. Pour une évaluation fiable, il faut accumuler les articles chaque jour ou utiliser une source historique.
 
 ## Entrainement et comparaison des modèles
 
