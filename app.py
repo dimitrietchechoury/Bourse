@@ -10,7 +10,11 @@ st.set_page_config(page_title="Bourse Prediction", page_icon="📈")
 st.title("Bourse Prediction")
 st.write("Affichage des valeurs boursières à surveiller pour la prochaine séance.")
 
-model_path = st.text_input("Chemin du modèle joblib", value="artifacts/model.joblib")
+model_path = st.text_input(
+    "Chemin du modèle joblib",
+    value="artifacts/model.joblib",
+    help="Entraînez le modèle avec le même univers que celui sélectionné.",
+)
 tickers_text = st.text_input(
     "Tickers à analyser (séparés par des virgules, optionnel)",
     value="",
@@ -24,7 +28,7 @@ universe = st.selectbox(
     help="Si sélectionné, cet univers remplace les tickers saisis.",
 )
 
-if st.button("Afficher les valeurs boursières du jour", type="primary"):
+if st.button("Afficher les valeurs à surveiller pour demain", type="primary"):
     try:
         if universe:
             tickers = resolve_tickers(universe=universe)
@@ -39,10 +43,10 @@ if st.button("Afficher les valeurs boursières du jour", type="primary"):
         )
         bets = get_daily_bets(model_path, tickers=tickers, news_data=news_data)
         if bets.empty:
-            st.info("Aucune valeur avec un signal de confiance d'au moins 65 % pour aujourd'hui.")
+            st.info("Aucune valeur avec un signal de confiance d'au moins 65 % pour la prochaine séance.")
         else:
-            st.subheader("Valeurs à surveiller aujourd'hui")
-            st.dataframe(bets, use_container_width=True, hide_index=True)
+            st.subheader("Valeurs à surveiller pour la prochaine séance")
+            st.dataframe(bets, width="stretch", hide_index=True)
             st.download_button(
                 "Télécharger les signaux CSV",
                 bets.to_csv(index=False),

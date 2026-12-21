@@ -31,7 +31,15 @@ Lancez l'application Streamlit :
 streamlit run app.py
 ```
 
-Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers séparés par des virgules. Le bouton **« Afficher les valeurs boursières du jour »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+Ouvrez l'adresse locale indiquée par Streamlit, généralement `http://localhost:8501`. Indiquez le chemin du modele et, optionnellement, les tickers ou un univers prédéfini. Le bouton **« Afficher les valeurs à surveiller pour demain »** affiche uniquement les signaux `hausse` ou `baisse` dont la confiance atteint le seuil. La colonne `prediction_date` indique le prochain jour ouvré. Si aucun signal ne le atteint, un message l'indique. Aucun ordre n'est placé automatiquement.
+
+Pour utiliser un univers prédéfini, entraînez d'abord le modèle avec le même univers, par exemple :
+
+```bash
+bourse-prediction train --universe extended --output artifacts/model.joblib
+```
+
+Les ETF répliquent des indices ; ils ne sont pas les indices eux-mêmes.
 
 ![Aperçu de l'interface Streamlit](docs/interface-preview.png)
 

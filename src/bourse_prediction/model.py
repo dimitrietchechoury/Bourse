@@ -497,6 +497,7 @@ def predict_latest(artifact: dict, data: pd.DataFrame) -> pd.DataFrame:
         records.append(
             {
                 "Date": row["Date"].date().isoformat(),
+                "prediction_date": (row["Date"] + pd.offsets.BDay(1)).date().isoformat(),
                 "ticker": row["ticker"],
                 "signal": signals[index],
                 "confidence": float(confidence[index]),

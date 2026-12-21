@@ -21,6 +21,14 @@ def get_daily_bets(
         raise ValueError("Ce modèle utilise l'actualité ; fournissez les actualités.")
     if data is None:
         data = download_market_data(tickers or artifact.get("tickers") or [])
+    artifact_tickers = set(artifact.get("tickers", []))
+    requested_tickers = set(tickers) if tickers is not None else set(data["ticker"].unique())
+    if artifact_tickers and not requested_tickers.issubset(artifact_tickers):
+        missing = sorted(requested_tickers - artifact_tickers)
+        raise ValueError(
+            "Le modèle n'a pas été entraîné sur ces tickers : "
+            f"{', '.join(missing)}. Entraînez-le avec le même univers."
+        )
     if news_data is not None:
         data = add_news_features(data, news_data)
     predictions = predict_latest(artifact, data)

@@ -32,6 +32,7 @@ def test_train_predict_and_save_model(market_data, tmp_path):
 
     predictions = predict_latest(artifact, market_data)
     assert len(predictions) == 2
+    assert (predictions["prediction_date"] > predictions["Date"]).all()
     assert set(predictions["signal"]).issubset({"hausse", "baisse", "neutre"})
     assert np.allclose(
         predictions["probability_hausse"] + predictions["probability_baisse"],
